@@ -19,8 +19,8 @@ type Neuron struct {
 // NewNeuron returns a neuron with the given activation
 func NewNeuron() *Neuron {
 	return &Neuron{
-		MinSum: DF(math.MaxFloat64),  // Correct for finding a minimum
-		MaxSum: DF(-math.MaxFloat64), // Correct for finding a maximum
+		MinSum: math.MaxFloat64,  // Correct for finding a minimum
+		MaxSum: -math.MaxFloat64, // Correct for finding a maximum
 	}
 }
 
@@ -29,7 +29,7 @@ func (n *Neuron) setSum(sum float64) float64 {
 	val := n.Sum
 	if math.IsNaN(val) || math.IsInf(val, 0) {
 		log.Printf("WARN: Invalid number (NaN/Inf) detected during neuron sum calculation. Resetting sum to 0.")
-		n.Sum = DF(0)
+		n.Sum = 0
 	}
 	if n.Sum < n.MinSum {
 		n.MinSum = n.Sum

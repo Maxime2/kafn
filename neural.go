@@ -427,7 +427,7 @@ func (n *Neural) String() string {
 // Reset restores network weights and tabulated points without reallocating topology or slice buffers.
 func (n *Neural) Reset() {
 	c := n.Config
-	wA := DF(0)
+	wA := 0.0
 	c.sum_of_weights = wA
 	if len(n.Layers) > 0 {
 		l0 := n.Layers[0]
@@ -439,12 +439,12 @@ func (n *Neural) Reset() {
 			for i, syn := range neuron.AnalyticIn {
 				A := 0.5 * math.Log(3.0+math.Log(3.0+math.Log(3.0+float64(i+1)/float64(c.Inputs)))) / float64(2*c.Inputs+1)
 				syn.Weights[0] = wA
-				syn.Weights[1] = DF(A)
+				syn.Weights[1] = A
 				syn.In = 0
 				syn.Out = 0
 				c.sum_of_weights += wA
-				c.sum_of_weights += DF(A)
-				wA += DF(A + Eps)
+				c.sum_of_weights += A
+				wA += A + Eps
 			}
 		}
 	}
@@ -462,7 +462,7 @@ func (n *Neural) Reset() {
 				for i := 0; i < 100; i++ {
 					x := Rand.Float64() * float64(c.sum_of_weights)
 					y := 0.3 + Rand.Float64()*0.4
-					syn.AddPoint(DF(x), DF(y), 0)
+					syn.AddPoint(x, y, 0)
 				}
 				syn.AddPoint(0.5, 0.5, 0)
 			}

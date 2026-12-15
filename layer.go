@@ -39,7 +39,7 @@ func (l *Layer) CreateInputSynapses(c *Config) {
 	if c.Inputs <= 0 {
 		return
 	}
-	wA := DF(0)
+	wA := 0.0
 	c.sum_of_weights = wA
 	for _, neuron := range l.Neurons {
 		synStorage := make([]SynapseAnalytic, c.Inputs)
@@ -55,7 +55,7 @@ func (l *Layer) CreateInputSynapses(c *Config) {
 			}
 			weights := make([]float64, c.Degree+1)
 			weights[0] = wA
-			weights[1] = DF(A)
+			weights[1] = A
 			synStorage[i] = SynapseAnalytic{
 				Weights: weights,
 				Up:      neuron,
@@ -63,8 +63,8 @@ func (l *Layer) CreateInputSynapses(c *Config) {
 			}
 			neuron.AnalyticIn[i] = &synStorage[i]
 			c.sum_of_weights += wA
-			c.sum_of_weights += DF(A)
-			wA += DF(A + Eps)
+			c.sum_of_weights += A
+			wA += A + Eps
 		}
 	}
 }

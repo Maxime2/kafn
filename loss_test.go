@@ -16,20 +16,20 @@ func Test_Loss(t *testing.T) {
 	}{
 		{
 			loss:   LossMeanSquared,
-			input:  [][]float64{{DF(0.5), DF(1.0), DF(1.5)}},
-			target: [][]float64{{DF(0.0), DF(2.0), DF(2.0)}},
+			input:  [][]float64{{0.5, 1.0, 1.5}},
+			target: [][]float64{{0.0, 2.0, 2.0}},
 			res:    0.5,
 		},
 		{
 			loss:   LossCrossEntropy,
-			input:  [][]float64{{DF(0.5), DF(1.0), DF(1.5)}},
-			target: [][]float64{{DF(0.0), DF(1.0), DF(1.0)}},
+			input:  [][]float64{{0.5, 1.0, 1.5}},
+			target: [][]float64{{0.0, 1.0, 1.0}},
 			res:    -0.4,
 		},
 		{
 			loss:   LossBinaryCrossEntropy,
-			input:  [][]float64{{DF(0.5)}},
-			target: [][]float64{{DF(0.5)}},
+			input:  [][]float64{{0.5}},
+			target: [][]float64{{0.5}},
 			res:    0.69,
 		},
 	}

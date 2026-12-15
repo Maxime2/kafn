@@ -43,7 +43,7 @@ func initSynapseTabulated(syn *SynapseTabulated, c *Config, up *Neuron, tag stri
 		for i := 0; i < 100; i++ {
 			x := Rand.Float64() * float64(c.sum_of_weights)
 			y := 0.3 + Rand.Float64()*0.4
-			syn.AddPoint(DF(x), DF(y), 0)
+			syn.AddPoint(x, y, 0)
 		}
 	}
 }
@@ -65,11 +65,11 @@ func (s *SynapseTabulated) WeightsString() string {
 }
 
 func (s *SynapseTabulated) Refire() {
-	s.Out = DF(s.direct.F(float64(s.In)))
+	s.Out = s.direct.F(s.In)
 }
 
 func (s *SynapseTabulated) RefireT(trapolation tabulatedfunction.Trapolation) {
-	s.Out = DF(s.direct.Trapolate(float64(s.In), trapolation))
+	s.Out = s.direct.Trapolate(s.In, trapolation)
 }
 
 func (s *SynapseTabulated) Fire(value float64) {
@@ -119,12 +119,12 @@ func (s *SynapseTabulated) AddPoint(x, y float64, it uint32) {
 }
 
 func (s *SynapseTabulated) Trapolate(x float64, trapolation tabulatedfunction.Trapolation) float64 {
-	return DF(s.direct.Trapolate(float64(x), trapolation))
+	return s.direct.Trapolate(x, trapolation)
 }
 
 // GetPoint() returns n-th point in Tabulated activation
 func (s *SynapseTabulated) GetPoint(i int) (float64, float64) {
-	return DF(s.direct.X[i]), DF(s.direct.Y[i])
+	return s.direct.X[i], s.direct.Y[i]
 }
 
 func (s *SynapseTabulated) DrawPS(path string) {
@@ -180,8 +180,8 @@ func NewSynapseAnalytic(up *Neuron, degree int, init_weights []float64, tag stri
 
 	return &SynapseAnalytic{
 		Weights: weights,
-		In:      DF(0),
-		Out:     DF(0),
+		In:      0,
+		Out:     0,
 		Tag:     tag,
 		Up:      up,
 	}
