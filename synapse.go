@@ -15,6 +15,17 @@ const (
 	SynapseTypeTabulated SynapseType = 1
 )
 
+func (st SynapseType) String() string {
+	switch st {
+	case SynapseTypeAnalytic:
+		return "Analytic"
+	case SynapseTypeTabulated:
+		return "Tabulated"
+	default:
+		return fmt.Sprintf("SynapseType(%d)", st)
+	}
+}
+
 type SynapseTabulated struct {
 	direct  *tabulatedfunction.TabulatedFunction
 	Up      *Neuron
@@ -30,8 +41,12 @@ func initSynapseTabulated(syn *SynapseTabulated, c *Config, up *Neuron, tag stri
 		size = c.Size
 	}
 	direct.SetSize(size)
+	var maxWeight float64
 	if c != nil {
-	direct.SetTrapolation(c.Trapolation)
+		direct.SetTrapolation(c.Trapolation)
+		maxWeight = c.sum_of_weights
+	} else {
+		maxWeight = 1.0
 	}
 	syn.direct = direct
 	syn.In = 0
@@ -41,7 +56,7 @@ func initSynapseTabulated(syn *SynapseTabulated, c *Config, up *Neuron, tag stri
 	if initPoints {
 		// Initialize with 100 random points.
 		for i := 0; i < 100; i++ {
-			x := Rand.Float64() * float64(c.sum_of_weights)
+			x := Rand.Float64() * maxWeight
 			y := 0.3 + Rand.Float64()*0.4
 			syn.AddPoint(x, y, 0)
 		}
@@ -150,13 +165,19 @@ func (s *SynapseTabulated) FromDump(d *tabulatedfunction.Dump) {
 }
 
 func (s *SynapseTabulated) Polinate(m *SynapseTabulated) {
-	for i := 0; i < m.Len(); i++ {
+	sLen := s.Len()
+	sPoints := make([]Point, sLen)
+	for i := 0; i < sLen; i++ {
+		sPoints[i].X, sPoints[i].Y = s.GetPoint(i)
+	}
+
+	mLen := m.Len()
+	for i := 0; i < mLen; i++ {
 		X, Y := m.GetPoint(i)
 		s.AddPoint(X, Y, 0 /* epoch */)
 	}
-	for i := 0; i < s.Len(); i++ {
-		X, Y := s.GetPoint(i)
-		m.AddPoint(X, Y, 0 /* epoch */)
+	for i := 0; i < sLen; i++ {
+		m.AddPoint(sPoints[i].X, sPoints[i].Y, 0 /* epoch */)
 	}
 }
 
