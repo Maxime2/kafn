@@ -167,7 +167,7 @@ func Test_MultiClass(t *testing.T) {
 
 	for _, d := range data {
 		est := n.Predict(d.Input)
-		assert.InEpsilon(t, 1.0, Sum(est), 0.002)
+		assert.InEpsilon(t, 1.0, TotalError(est), 0.002)
 		if d.Response[0] == 1.0 {
 			assert.InEpsilon(t, n.Predict(d.Input)[0]+1, d.Response[0]+1, 0.1)
 		} else {
@@ -197,7 +197,7 @@ func Test_or(t *testing.T) {
 	trainer.Train(n, permutations, permutations, 25)
 
 	for _, perm := range permutations {
-		assert.Equal(t, Round(n.Predict(perm.Input)[0]), perm.Response[0])
+		assert.Equal(t, math.Round(n.Predict(perm.Input)[0]), perm.Response[0])
 	}
 }
 
