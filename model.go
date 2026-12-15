@@ -27,7 +27,8 @@ func (e Examples) SplitSize(size int) []Examples {
 	if size <= 0 || len(e) == 0 {
 		return nil
 	}
-	res := make([]Examples, 0)
+	numChunks := (len(e) + size - 1) / size
+	res := make([]Examples, 0, numChunks)
 	for i := 0; i < len(e); i += size {
 		res = append(res, e[i:min(i+size, len(e))])
 	}

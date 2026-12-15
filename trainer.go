@@ -294,15 +294,6 @@ func (t *OnlineTrainer) trainEpochParallel(n *Neural, chunks []Examples, isRepor
 	}
 }
 
-func (t *OnlineTrainer) learn(n *Neural, e Example, recordLoss bool) {
-	ctx := n.getContext()
-	defer n.ctxPool.Put(ctx)
-	outLayerIdx := len(n.Layers) - 1
-	numOut := len(n.Layers[outLayerIdx].Neurons)
-	t.learnCtx(n, e, recordLoss, ctx, outLayerIdx, numOut)
-	n.applyContext(ctx)
-}
-
 func (t *OnlineTrainer) learnCtx(n *Neural, e Example, recordLoss bool, ctx *Context, outLayerIdx, numOut int) {
 	if err := n.ForwardCtx(e.Input, ctx); err != nil {
 		return
@@ -325,27 +316,6 @@ func (t *OnlineTrainer) learnCtx(n *Neural, e Example, recordLoss bool, ctx *Con
 	}
 }
 
-func (t *OnlineTrainer) calculateDeltas(n *Neural, ideal []float64, recordLoss bool) bool {
-	needsUpdate := false
-	outLayerIdx := len(n.Layers) - 1
-	outputLayer := n.Layers[outLayerIdx]
-
-	for i, neuron := range outputLayer.Neurons {
-		// Calculate the error gradient (ideal - estimate)
-		err := ideal[i] - neuron.Sum
-		t.deltas[i] = err
-		// Accumulate the squared error for reporting
-		if recordLoss {
-			t.E[outLayerIdx][i] += t.loss.F(neuron.Sum, ideal[i])
-		}
-		neuron.Ideal = ideal[i]
-		if err != 0 {
-			needsUpdate = true
-		}
-	}
-	return needsUpdate
-}
-
 // Set epoch for Tabulated Activations
 func (t *OnlineTrainer) epoch(neural *Neural, epoch uint32) {
 	for i := len(neural.Layers) - 1; i >= 1; i-- {
@@ -359,56 +329,6 @@ func (t *OnlineTrainer) epoch(neural *Neural, epoch uint32) {
 		}
 	}
 
-}
-
-func (t *OnlineTrainer) update(neural *Neural, errors []float64) {
-	outLayerIdx := len(neural.Layers) - 1
-	l := neural.Layers[outLayerIdx]
-
-	for i, n := range l.Neurons {
-		numIn := len(n.TabulatedIn)
-		if numIn == 0 { // A neuron with no inputs cannot learn.
-			continue
-		}
-
-		remainingError := errors[i]
-
-		if numIn == 1 {
-			applySynapseUpdate(0, numIn, n.TabulatedIn[0], 0, false, remainingError, neural.Config.Epoch)
-			continue
-		}
-
-		// First boundary synapse
-		remainingError = applySynapseUpdate(0, numIn, n.TabulatedIn[0], n.TabulatedIn[1].Out, true, remainingError, neural.Config.Epoch)
-
-		// Interior synapses (no boundary branches)
-		for idx := 1; idx < numIn-1; idx++ {
-			synapse := n.TabulatedIn[idx]
-			nbL := n.TabulatedIn[idx-1]
-			nbR := n.TabulatedIn[idx+1]
-			distL := math.Abs(float64(nbL.In) - float64(synapse.In))
-			distR := math.Abs(float64(nbR.In) - float64(synapse.In))
-			zeroL := distL < 1e-15
-			zeroR := distR < 1e-15
-
-			var weightedAvg float64
-			if zeroL && zeroR {
-				weightedAvg = (nbL.Out + nbR.Out) * 0.5
-			} else if zeroL {
-				weightedAvg = nbL.Out
-			} else if zeroR {
-				weightedAvg = nbR.Out
-			} else {
-				wL := 1.0 / distL
-				wR := 1.0 / distR
-				weightedAvg = (wL*nbL.Out + wR*nbR.Out) / (wL + wR)
-			}
-			remainingError = applySynapseUpdate(idx, numIn, synapse, weightedAvg, true, remainingError, neural.Config.Epoch)
-		}
-
-		// Last boundary synapse
-		applySynapseUpdate(numIn-1, numIn, n.TabulatedIn[numIn-1], n.TabulatedIn[numIn-2].Out, true, remainingError, neural.Config.Epoch)
-	}
 }
 
 func (t *OnlineTrainer) computeSynapseUpdates(neural *Neural, errors []float64, ctx *Context, outLayerIdx int, buf []synapsePointUpdate) []synapsePointUpdate {
@@ -556,10 +476,6 @@ func applySynapseUpdateCtx(idx, numIn int, synapse *SynapseTabulated, inVal, cur
 	rem, newOut := calcSynapseUpdate(idx, numIn, currentOut, weightedAvg, hasNeighbours, remainingError)
 	synapse.AddPoint(inVal, newOut, epoch)
 	return rem
-}
-
-func applySynapseUpdate(idx, numIn int, synapse *SynapseTabulated, weightedAvg float64, hasNeighbours bool, remainingError float64, epoch uint32) float64 {
-	return applySynapseUpdateCtx(idx, numIn, synapse, synapse.In, synapse.Out, weightedAvg, hasNeighbours, remainingError, epoch)
 }
 
 // Save() saves internal of the trainer in readable JSON into file specified

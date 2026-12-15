@@ -82,6 +82,9 @@ func (c *Config) SetSize(size int) {
 }
 
 func newNeuralRaw(c *Config, initPoints bool) *Neural {
+	if c == nil {
+		c = &Config{}
+	}
 
 	if c.InputTags == nil {
 		c.InputTags = make([]string, c.Inputs)
@@ -136,8 +139,7 @@ func (n *Neural) getContext() *Context {
 // NewContext creates an isolated execution buffer sized for the network topology.
 func (n *Neural) NewContext() *Context {
 	ctx := &Context{
-		LayerSums:   make([][]float64, len(n.Layers)),
-		TabulatedIn: make([][]float64, 0),
+		LayerSums: make([][]float64, len(n.Layers)),
 	}
 	for i, l := range n.Layers {
 		ctx.LayerSums[i] = make([]float64, len(l.Neurons))
@@ -151,10 +153,6 @@ func (n *Neural) NewContext() *Context {
 		}
 	}
 	return ctx
-}
-
-func initializeLayers(c *Config) []*Layer {
-	return initializeLayersRaw(c, true)
 }
 
 func initializeLayersRaw(c *Config, initPoints bool) []*Layer {
@@ -393,6 +391,9 @@ func (n *Neural) String() string {
 // Reset restores network weights and tabulated points without reallocating topology or slice buffers.
 func (n *Neural) Reset() {
 	c := n.Config
+	if c == nil {
+		return
+	}
 	wA := 0.0
 	c.sum_of_weights = wA
 	if len(n.Layers) > 0 {
@@ -426,7 +427,7 @@ func (n *Neural) Reset() {
 				syn.In = 0
 				syn.Out = 0
 				for i := 0; i < 100; i++ {
-					x := Rand.Float64() * float64(c.sum_of_weights)
+					x := Rand.Float64() * c.sum_of_weights
 					y := 0.3 + Rand.Float64()*0.4
 					syn.AddPoint(x, y, 0)
 				}
@@ -502,8 +503,11 @@ func (n *Neural) Expand(steps int) {
 }
 
 func (n *Neural) Check() string {
-	var report string = ""
+	if len(n.Layers) == 0 {
+		return ""
+	}
 
+	var sb strings.Builder
 	Layer := n.Layers[0]
 	for y, neuron := range Layer.Neurons {
 		for t, p := range Layer.Neurons {
@@ -511,12 +515,11 @@ func (n *Neural) Check() string {
 				continue
 			}
 			if neuron.MinSum > p.MinSum && neuron.MinSum < p.MaxSum {
-				report += fmt.Sprintf("Check %d vs %d: [%v:%v] vs [%v:%v]\n",
+				fmt.Fprintf(&sb, "Check %d vs %d: [%v:%v] vs [%v:%v]\n",
 					y, t, neuron.MinSum, neuron.MaxSum, p.MinSum, p.MaxSum)
 			}
 		}
-
 	}
 
-	return report
+	return sb.String()
 }

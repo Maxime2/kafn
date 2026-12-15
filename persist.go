@@ -186,6 +186,9 @@ func (n *Neural) Save(path string) error {
 	if n == nil {
 		return fmt.Errorf("cannot save nil network")
 	}
+	if n.Config == nil {
+		return fmt.Errorf("cannot save network with nil configuration")
+	}
 	if existingFile, err := os.Open(path); err == nil {
 		var existingData networkSaveData
 		dec := gob.NewDecoder(bufio.NewReader(existingFile))
@@ -239,9 +242,6 @@ func (n *Neural) Save(path string) error {
 		return err
 	}
 
-	if err := w.Flush(); err != nil {
-		return err
-	}
 	if err := w.Flush(); err != nil {
 		return err
 	}
