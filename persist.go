@@ -64,6 +64,10 @@ func (n *Neural) Weights() [][][][]float64 {
 }
 
 func (n *Neural) ApplySynapses(points [][]Point) {
+	var epoch uint32
+	if n.Config != nil {
+		epoch = n.Config.Epoch
+	}
 	current := 0
 	for _, l := range n.Layers {
 		if l.S == SynapseTypeTabulated {
@@ -76,7 +80,7 @@ func (n *Neural) ApplySynapses(points [][]Point) {
 					npoints := len(points[current])
 					s.Clear()
 					for i := 0; i < npoints; i++ {
-						s.AddPoint(points[current][i].X, points[current][i].Y, n.Config.Epoch)
+						s.AddPoint(points[current][i].X, points[current][i].Y, epoch)
 					}
 					current++
 				}
@@ -179,6 +183,9 @@ func configsEqual(a, b *Config) bool {
 
 // Save saves network into the file specified to be loaded later
 func (n *Neural) Save(path string) error {
+	if n == nil {
+		return fmt.Errorf("cannot save nil network")
+	}
 	if existingFile, err := os.Open(path); err == nil {
 		var existingData networkSaveData
 		dec := gob.NewDecoder(bufio.NewReader(existingFile))
@@ -235,6 +242,9 @@ func (n *Neural) Save(path string) error {
 	if err := w.Flush(); err != nil {
 		return err
 	}
+	if err := w.Flush(); err != nil {
+		return err
+	}
 
 	return nil
 }
@@ -253,6 +263,9 @@ func Load(path string) (*Neural, error) {
 	var data networkSaveData
 	if err := dec.Decode(&data); err != nil {
 		return nil, err
+	}
+	if data.Config == nil {
+		return nil, fmt.Errorf("invalid network file: missing configuration")
 	}
 
 	n := newNeuralRaw(data.Config, false)
@@ -304,22 +317,25 @@ func (n *Neural) Dot(path string) error {
 	}
 	defer f.Close()
 
-	fmt.Fprintf(f, "digraph {\n")
+	w := bufio.NewWriter(f)
+	defer w.Flush()
+
+	fmt.Fprintf(w, "digraph {\n")
 
 	for l, lr := range n.Layers {
 		for neuronIdx, nr := range lr.Neurons {
 			for _, in := range nr.AnalyticIn {
-				fmt.Fprintf(f, "\"%s\" -> \"L:%d N:%d\"[label=\"%v\"]\n",
+				fmt.Fprintf(w, "\"%s\" -> \"L:%d N:%d\"[label=\"%v\"]\n",
 					in.GetTag(), l, neuronIdx, in.WeightsString())
 			}
 			for _, in := range nr.TabulatedIn {
-				fmt.Fprintf(f, "\"%s\" -> \"L:%d N:%d\"[label=\"%v\"]\n",
+				fmt.Fprintf(w, "\"%s\" -> \"L:%d N:%d\"[label=\"%v\"]\n",
 					in.GetTag(), l, neuronIdx, in.WeightsString())
 			}
 		}
 	}
 
-	fmt.Fprintf(f, "}\n")
+	fmt.Fprintf(w, "}\n")
 
 	return nil
 }
@@ -332,21 +348,24 @@ func (n *Neural) Net(path string) error {
 	}
 	defer f.Close()
 
+	w := bufio.NewWriter(f)
+	defer w.Flush()
+
 	for l, lr := range n.Layers {
-		fmt.Fprintf(f, "L: %d\n", l)
+		fmt.Fprintf(w, "L: %d\n", l)
 		for neuronIdx, nr := range lr.Neurons {
-			fmt.Fprintf(f, "  N: %d;  Sum: %v; Ideal: %v\n", neuronIdx, nr.Sum, nr.Ideal)
+			fmt.Fprintf(w, "  N: %d;  Sum: %v; Ideal: %v\n", neuronIdx, nr.Sum, nr.Ideal)
 			for _, in := range nr.AnalyticIn {
-				fmt.Fprintf(f, " [%v %v]", in.GetIn(), in.GetOut())
+				fmt.Fprintf(w, " [%v %v]", in.GetIn(), in.GetOut())
 			}
 			for _, in := range nr.TabulatedIn {
-				fmt.Fprintf(f, " [%v %v]", in.GetIn(), in.GetOut())
+				fmt.Fprintf(w, " [%v %v]", in.GetIn(), in.GetOut())
 			}
-			fmt.Fprintf(f, "\n")
+			fmt.Fprintf(w, "\n")
 		}
 	}
 
-	fmt.Fprintf(f, "\n")
+	fmt.Fprintf(w, "\n")
 
 	return nil
 }
