@@ -25,18 +25,6 @@ func (r *KafnRand) Float64() float64 {
 	return r.r.Float64()
 }
 
-func (r *KafnRand) Intn(n int) int {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.r.Intn(n)
-}
-
-func (r *KafnRand) Perm(n int) []int {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.r.Perm(n)
-}
-
 func NewRand() *KafnRand {
 	return &KafnRand{
 		r: rand.New(rand.NewSource(time.Now().UnixNano())),

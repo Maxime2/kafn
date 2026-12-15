@@ -58,7 +58,7 @@ func Test_RegressionLinearOuts(t *testing.T) {
 	trainer.Train(n, squares, squares, 25)
 
 	for i := 0; i < 100; i++ {
-		x := float64(Rand.Intn(99) + 1)
+		x := float64(i + 1)
 		assert.InEpsilon(t, math.Sqrt(x+1)+1, n.Predict([]float64{x})[0]+1, 0.1, "for %+v want: %+v have: %+v\n", x, math.Sqrt(x)+1, n.Predict([]float64{x})[0]+1)
 	}
 }
