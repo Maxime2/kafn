@@ -14,10 +14,9 @@ type Layer struct {
 
 // NewLayer creates a new layer with n nodes
 func NewLayer(l, n int, synapse SynapseType) *Layer {
-	//func NewLayer(c *Config, l int) *Layer {
-	//	n := c.Layout[l]
-	//	activation := c.Activation[l]
-	//	synapse := c.Synapse[l]
+	if n < 0 {
+		n = 0
+	}
 
 	neurons := make([]*Neuron, n)
 	storage := make([]Neuron, n)
@@ -36,10 +35,13 @@ func NewLayer(l, n int, synapse SynapseType) *Layer {
 
 // CreateInputSynapses create input synapses for the bottom layer
 func (l *Layer) CreateInputSynapses(c *Config) {
-	if c.Inputs <= 0 {
+	if c == nil || c.Inputs <= 0 {
 		return
 	}
 	wA := 0.0
+	if c.Degree <= 0 {
+		c.Degree = 1
+	}
 	c.sum_of_weights = wA
 	for _, neuron := range l.Neurons {
 		synStorage := make([]SynapseAnalytic, c.Inputs)
@@ -71,7 +73,6 @@ func (l *Layer) CreateInputSynapses(c *Config) {
 
 // Connect fully connects layer l to next, and initializes each
 // synapse with the given weight function
-// func (l *Layer) Connect(next *Layer, degree int, weight WeightType) {
 func (l *Layer) Connect(next *Layer, c *Config) {
 	l.connectInternal(next, c, true)
 }
