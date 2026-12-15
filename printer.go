@@ -30,6 +30,9 @@ func (p *StatsPrinter) SetPrefix(prefix string) {
 
 // Init initializes printer
 func (p *StatsPrinter) Init(n *Neural) {
+	if n == nil || n.Config == nil {
+		return
+	}
 	_, _ = fmt.Fprintf(p.w, "%s\tEpochs\tElapsed\tError\tLoss (%s)\n", p.prefix, n.Config.Loss)
 	_, _ = fmt.Fprintf(p.w, "%s\t---\t---\t---\t---\n", p.prefix)
 	_ = p.w.Flush()
@@ -37,16 +40,24 @@ func (p *StatsPrinter) Init(n *Neural) {
 
 // PrintProgress prints the current state of training
 func (p *StatsPrinter) PrintProgress(n *Neural, validation Examples, elapsed time.Duration, iteration uint32) {
+	var epoch uint32
+	precision := 4
+	if n != nil && n.Config != nil {
+		epoch = n.Config.Epoch
+		if n.Config.LossPrecision > 0 {
+			precision = n.Config.LossPrecision
+		}
+	}
 	_, _ = fmt.Fprintf(p.w, "%s\t%d (%d)\t%s\t%.*e\t%.*e\n", p.prefix,
-		iteration, n.Config.Epoch,
+		iteration, epoch,
 		elapsed.String(),
-		n.Config.LossPrecision, float64(n.TotalError),
-		n.Config.LossPrecision, float64(crossValidate(n, validation)))
+		precision, n.TotalError,
+		precision, crossValidate(n, validation))
 	_ = p.w.Flush()
 }
 
 func crossValidate(n *Neural, validation Examples) float64 {
-	if len(validation) == 0 || len(n.Layers) == 0 {
+	if n == nil || len(validation) == 0 || len(n.Layers) == 0 {
 		return 0
 	}
 	numOut := len(n.Layers[len(n.Layers)-1].Neurons)
@@ -67,7 +78,8 @@ func crossValidate(n *Neural, validation Examples) float64 {
 			wg.Add(1)
 			go func(s, e int) {
 				defer wg.Done()
-				ctx := n.NewContext()
+				ctx := n.getContext()
+				defer n.ctxPool.Put(ctx)
 				for i := s; i < e; i++ {
 					predSlice := predBuf[i*numOut : (i+1)*numOut]
 					if err := n.PredictIntoCtx(validation[i].Input, predSlice, ctx); err != nil {
@@ -80,9 +92,11 @@ func crossValidate(n *Neural, validation Examples) float64 {
 		}
 		wg.Wait()
 	} else {
+		ctx := n.getContext()
+		defer n.ctxPool.Put(ctx)
 		for i := 0; i < len(validation); i++ {
 			predSlice := predBuf[i*numOut : (i+1)*numOut]
-			if err := n.PredictInto(validation[i].Input, predSlice); err != nil {
+			if err := n.PredictIntoCtx(validation[i].Input, predSlice, ctx); err != nil {
 				panic(fmt.Sprintf("validation prediction failed: %v", err))
 			}
 			predictions[i] = predSlice
@@ -90,5 +104,8 @@ func crossValidate(n *Neural, validation Examples) float64 {
 		}
 	}
 
+	if n.Config == nil {
+		return GetLoss(LossMeanSquared).Cf(predictions, responses)
+	}
 	return GetLoss(n.Config.Loss).Cf(predictions, responses)
 }
