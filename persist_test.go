@@ -147,13 +147,13 @@ func Test_Save_EpochCheck(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, uint32(15), loaded.Config.Epoch)
 
-	// 5. Attempt save with lower epoch (5 < 15) but changed configuration (e.g., Loss changed)
+	// 5. Attempt save with lower epoch (5 < 15) but changed configuration (e.g., LossPrecision changed)
 	// Should overwrite anyway because Config changed.
 	nConfigChanged := NewNeural(&Config{
-		Inputs:  1,
-		Outputs: 1,
-		Epoch:   5,
-		Loss:    LossCrossEntropy,
+		Inputs:        1,
+		Outputs:       1,
+		Epoch:         5,
+		LossPrecision: 8,
 	})
 	err = nConfigChanged.Save(path)
 	assert.NoError(t, err)
@@ -161,5 +161,5 @@ func Test_Save_EpochCheck(t *testing.T) {
 	loaded, err = Load(path)
 	assert.NoError(t, err)
 	assert.Equal(t, uint32(5), loaded.Config.Epoch)
-	assert.Equal(t, LossCrossEntropy, loaded.Config.Loss)
+	assert.Equal(t, 8, loaded.Config.LossPrecision)
 }
