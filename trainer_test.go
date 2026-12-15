@@ -80,7 +80,7 @@ func Test_Training(t *testing.T) {
 	})
 
 	trainer := NewTrainer(n.Config.LossPrecision, 0, runtime.NumCPU())
-	trainer.Train(n, data, nil, 5)
+	trainer.Train(n, data, nil, 6)
 
 	v := n.Predict([]float64{0})
 	assert.InEpsilon(t, 1.1, v[0]+1, 0.1)

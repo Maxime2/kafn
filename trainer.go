@@ -340,7 +340,8 @@ func (t *OnlineTrainer) computeSynapseUpdates(neural *Neural, errors []float64, 
 		}
 
 		tabOut := ctx.TabulatedIn[i]
-		remainingError := errors[i]
+		bound := math.Copysign(0.5, errors[i]) / float64(numIn) / float64(neural.Config.Epoch+1)
+		remainingError := maxAbs(errors[i], bound)
 
 		if numIn == 1 {
 			_, newOut := calcSynapseUpdate(0, numIn, tabOut[0], 0, false, remainingError)
@@ -402,7 +403,8 @@ func (t *OnlineTrainer) updateFromCtx(neural *Neural, errors []float64, ctx *Con
 		}
 
 		tabOut := ctx.TabulatedIn[i]
-		remainingError := errors[i]
+		bound := math.Copysign(0.5, errors[i]) / float64(numIn) / float64(neural.Config.Epoch+1)
+		remainingError := maxAbs(errors[i], bound)
 
 		if numIn == 1 {
 			applySynapseUpdateCtx(0, numIn, n.TabulatedIn[0], l0Sums[0], tabOut[0], 0, false, remainingError, neural.Config.Epoch)
@@ -444,6 +446,13 @@ func (t *OnlineTrainer) updateFromCtx(neural *Neural, errors []float64, ctx *Con
 		// Last boundary synapse
 		applySynapseUpdateCtx(numIn-1, numIn, n.TabulatedIn[numIn-1], l0Sums[numIn-1], tabOut[numIn-1], tabOut[numIn-2], true, remainingError, neural.Config.Epoch)
 	}
+}
+
+func maxAbs(a, b float64) float64 {
+	if math.Abs(a) >= math.Abs(b) {
+		return a
+	}
+	return b
 }
 
 func calcSynapseUpdate(idx, numIn int, currentOut, weightedAvg float64, hasNeighbours bool, remainingError float64) (float64, float64) {
