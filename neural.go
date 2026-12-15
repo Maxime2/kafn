@@ -132,7 +132,9 @@ func (n *Neural) initPool() {
 }
 
 func (n *Neural) getContext() *Context {
-	n.initPool()
+	if n.ctxPool.New == nil {
+		n.initPool()
+	}
 	return n.ctxPool.Get().(*Context)
 }
 

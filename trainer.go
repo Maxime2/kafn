@@ -25,7 +25,6 @@ type OnlineTrainer struct {
 	printer       *StatsPrinter
 	verbosity     int
 	parallelism   int
-	updateMu      sync.RWMutex
 	seqCtx        *Context
 	workerCtx     []*Context
 	workerDeltas  [][]float64
@@ -246,9 +245,7 @@ func (t *OnlineTrainer) trainEpochParallel(n *Neural, chunks []Examples, isRepor
 
 			workerBatch := t.workerUpdates[workerIdx][:0]
 			for _, e := range workerExamples {
-				t.updateMu.RLock()
 				err := n.ForwardCtx(e.Input, ctx)
-				t.updateMu.RUnlock()
 				if err != nil {
 					continue
 				}
@@ -271,17 +268,18 @@ func (t *OnlineTrainer) trainEpochParallel(n *Neural, chunks []Examples, isRepor
 				}
 			}
 
-			if len(workerBatch) > 0 {
-				t.updateMu.Lock()
-				for _, u := range workerBatch {
-					u.syn.AddPoint(u.inVal, u.newOut, n.Config.Epoch)
-				}
-				t.updateMu.Unlock()
-			}
-			t.workerUpdates[workerIdx] = workerBatch[:0]
+			t.workerUpdates[workerIdx] = workerBatch
 		}(p, chunks[p])
 	}
 	wg.Wait()
+
+	epoch := n.Config.Epoch
+	for w := 0; w < P; w++ {
+		for _, u := range t.workerUpdates[w] {
+			u.syn.AddPoint(u.inVal, u.newOut, epoch)
+		}
+		t.workerUpdates[w] = t.workerUpdates[w][:0]
+	}
 
 	if isReporting {
 		for _, wl := range t.workerLosses[:P] {
@@ -379,9 +377,7 @@ func (t *OnlineTrainer) computeSynapseUpdates(neural *Neural, errors []float64, 
 			} else if zeroR {
 				weightedAvg = outR
 			} else {
-				wL := 1.0 / distL
-				wR := 1.0 / distR
-				weightedAvg = (wL*outL + wR*outR) / (wL + wR)
+				weightedAvg = (outL*distR + outR*distL) / (distL + distR)
 			}
 			rem, newOut := calcSynapseUpdate(idx, numIn, currentOut, weightedAvg, true, remainingError)
 			remainingError = rem
@@ -440,9 +436,7 @@ func (t *OnlineTrainer) updateFromCtx(neural *Neural, errors []float64, ctx *Con
 			} else if zeroR {
 				weightedAvg = outR
 			} else {
-				wL := 1.0 / distL
-				wR := 1.0 / distR
-				weightedAvg = (wL*outL + wR*outR) / (wL + wR)
+				weightedAvg = (outL*distR + outR*distL) / (distL + distR)
 			}
 			remainingError = applySynapseUpdateCtx(idx, numIn, synapse, inVal, currentOut, weightedAvg, true, remainingError, neural.Config.Epoch)
 		}

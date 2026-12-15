@@ -61,13 +61,12 @@ func crossValidate(n *Neural, validation Examples) float64 {
 		return 0
 	}
 	numOut := len(n.Layers[len(n.Layers)-1].Neurons)
-	predictions := make([][]float64, len(validation))
-	responses := make([][]float64, len(validation))
-	predBuf := make([]float64, len(validation)*numOut)
 
+	var totalLoss float64
 	if len(validation) >= 16 {
 		workers := min(8, len(validation))
 		chunkSize := (len(validation) + workers - 1) / workers
+		workerLosses := make([]float64, workers)
 		var wg sync.WaitGroup
 		for w := 0; w < workers; w++ {
 			start := w * chunkSize
@@ -76,36 +75,44 @@ func crossValidate(n *Neural, validation Examples) float64 {
 				continue
 			}
 			wg.Add(1)
-			go func(s, e int) {
+			go func(workerIdx, s, e int) {
 				defer wg.Done()
 				ctx := n.getContext()
 				defer n.ctxPool.Put(ctx)
+				pred := make([]float64, numOut)
+				var sum float64
 				for i := s; i < e; i++ {
-					predSlice := predBuf[i*numOut : (i+1)*numOut]
-					if err := n.PredictIntoCtx(validation[i].Input, predSlice, ctx); err != nil {
+					if err := n.PredictIntoCtx(validation[i].Input, pred, ctx); err != nil {
 						panic(fmt.Sprintf("validation prediction failed: %v", err))
 					}
-					predictions[i] = predSlice
-					responses[i] = validation[i].Response
+					resp := validation[i].Response
+					for j := 0; j < numOut; j++ {
+						d := pred[j] - resp[j]
+						sum += d * d
+					}
 				}
-			}(start, end)
+				workerLosses[workerIdx] = sum
+			}(w, start, end)
 		}
 		wg.Wait()
+		for _, l := range workerLosses {
+			totalLoss += l
+		}
 	} else {
 		ctx := n.getContext()
 		defer n.ctxPool.Put(ctx)
+		pred := make([]float64, numOut)
 		for i := 0; i < len(validation); i++ {
-			predSlice := predBuf[i*numOut : (i+1)*numOut]
-			if err := n.PredictIntoCtx(validation[i].Input, predSlice, ctx); err != nil {
+			if err := n.PredictIntoCtx(validation[i].Input, pred, ctx); err != nil {
 				panic(fmt.Sprintf("validation prediction failed: %v", err))
 			}
-			predictions[i] = predSlice
-			responses[i] = validation[i].Response
+			resp := validation[i].Response
+			for j := 0; j < numOut; j++ {
+				d := pred[j] - resp[j]
+				totalLoss += d * d
+			}
 		}
 	}
 
-	if n.Config == nil {
-		return GetLoss(LossMeanSquared).Cf(predictions, responses)
-	}
-	return GetLoss(n.Config.Loss).Cf(predictions, responses)
+	return totalLoss / float64(len(validation)*numOut)
 }
