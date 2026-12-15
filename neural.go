@@ -169,40 +169,6 @@ func initializeLayersRaw(c *Config, initPoints bool) []*Layer {
 	return layers
 }
 
-func (n *Neural) fire() {
-	for _, neuron := range n.Layers[0].Neurons {
-		neuron.calculateNeuronOutput()
-	}
-	if len(n.Layers) > 1 {
-		l0 := n.Layers[0]
-		for _, neuron := range n.Layers[1].Neurons {
-			var sum float64
-			for i, s := range neuron.TabulatedIn {
-				s.Fire(l0.Neurons[i].Sum)
-				sum += s.Out
-			}
-			neuron.setSum(sum)
-		}
-	}
-}
-
-func (n *Neural) fireT(trapolation tabulatedfunction.Trapolation) {
-	for _, neuron := range n.Layers[0].Neurons {
-		neuron.calculateNeuronOutput()
-	}
-	if len(n.Layers) > 1 {
-		l0 := n.Layers[0]
-		for _, neuron := range n.Layers[1].Neurons {
-			var sum float64
-			for i, s := range neuron.TabulatedIn {
-				s.FireT(l0.Neurons[i].Sum, trapolation)
-				sum += s.Out
-			}
-			neuron.setSum(sum)
-		}
-	}
-}
-
 // ForwardCtx computes a forward pass using an explicit execution context without mutating node state.
 func (n *Neural) ForwardCtx(input []float64, ctx *Context) error {
 	l := len(input)

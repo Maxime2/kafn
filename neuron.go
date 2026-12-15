@@ -25,12 +25,11 @@ func NewNeuron() *Neuron {
 }
 
 func (n *Neuron) setSum(sum float64) float64 {
-	n.Sum = sum
-	val := n.Sum
-	if math.IsNaN(val) || math.IsInf(val, 0) {
+	if math.IsNaN(sum) || math.IsInf(sum, 0) {
 		log.Printf("WARN: Invalid number (NaN/Inf) detected during neuron sum calculation. Resetting sum to 0.")
-		n.Sum = 0
+		sum = 0
 	}
+	n.Sum = sum
 	if n.Sum < n.MinSum {
 		n.MinSum = n.Sum
 	}
@@ -38,15 +37,4 @@ func (n *Neuron) setSum(sum float64) float64 {
 		n.MaxSum = n.Sum
 	}
 	return n.Sum
-}
-
-func (n *Neuron) calculateNeuronOutput() float64 {
-	var sum float64
-	for _, s := range n.AnalyticIn {
-		sum += s.Out
-	}
-	for _, s := range n.TabulatedIn {
-		sum += s.Out
-	}
-	return n.setSum(sum)
 }

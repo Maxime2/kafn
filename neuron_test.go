@@ -98,13 +98,11 @@ func Test_SynapseTabulated_NegativeY(t *testing.T) {
 	assert.Equal(t, -1.5, syn.GetOut())
 }
 
-func Test_Neuron_FireT_And_NanTolerance(t *testing.T) {
+func Test_Neuron_NanTolerance(t *testing.T) {
 	n := NewNeuron()
-	// Synapse returning NaN should be sanitized after summation with a log warning
-	badSynapse := &SynapseAnalytic{Out: math.NaN()}
-	goodSynapse := &SynapseAnalytic{Out: 5.0}
-	n.AnalyticIn = []*SynapseAnalytic{badSynapse, goodSynapse}
-
-	n.calculateNeuronOutput()
+	// NaN and Inf should be sanitized after summation with a log warning
+	n.setSum(math.NaN())
+	assert.Equal(t, 0.0, n.Sum)
+	n.setSum(math.Inf(1))
 	assert.Equal(t, 0.0, n.Sum)
 }
