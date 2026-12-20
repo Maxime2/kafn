@@ -76,6 +76,8 @@ github.com/Maxime2/tabulated-function v0.0.0-20261118071931-a74acdbe09f0 h1:3duW
 github.com/Maxime2/tabulated-function v0.0.0-20261118071931-a74acdbe09f0/go.mod h1:udS6/r3rkpzjzJ3Yp+w9+dCH/pqWwYyUaoFCXJ6EVyc=
 github.com/Maxime2/tabulated-function v0.0.0-20261214203829-a08d57dc57eb h1:GewRUPmFgcFPpBAu1OH9ovOWoSHZug0ZbVudSXirQMU=
 github.com/Maxime2/tabulated-function v0.0.0-20261214203829-a08d57dc57eb/go.mod h1:udS6/r3rkpzjzJ3Yp+w9+dCH/pqWwYyUaoFCXJ6EVyc=
+github.com/Maxime2/tabulated-function v0.0.0-20261220022102-75f20a7d7ed1 h1:AqiGVPNENdA7qkCZbCyndmowatp1XQ1fKfC42HgspTs=
+github.com/Maxime2/tabulated-function v0.0.0-20261220022102-75f20a7d7ed1/go.mod h1:udS6/r3rkpzjzJ3Yp+w9+dCH/pqWwYyUaoFCXJ6EVyc=
 github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/pmezard/go-difflib v1.0.0 h1:4DBwDE0NGyQoBHbLQYPwSUPoCMWR5BEzIk/f1lZbAQM=
