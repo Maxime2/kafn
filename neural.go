@@ -132,10 +132,45 @@ func (n *Neural) initPool() {
 }
 
 func (n *Neural) getContext() *Context {
-	if n.ctxPool.New == nil {
-		n.initPool()
-	}
+	n.initPool()
 	return n.ctxPool.Get().(*Context)
+}
+
+func (n *Neural) contextMatches(ctx *Context) bool {
+	if ctx == nil || len(ctx.LayerSums) != len(n.Layers) {
+		return false
+	}
+	for i, l := range n.Layers {
+		if len(ctx.LayerSums[i]) != len(l.Neurons) {
+			return false
+		}
+	}
+	if len(n.Layers) > 1 {
+		l1 := n.Layers[1]
+		l0Len := len(n.Layers[0].Neurons)
+		if len(ctx.TabulatedIn) != len(l1.Neurons) {
+			return false
+		}
+		for i := range l1.Neurons {
+			if len(ctx.TabulatedIn[i]) != l0Len {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (n *Neural) validateForwardInput(input []float64, ctx *Context) error {
+	if len(n.Layers) == 0 {
+		return fmt.Errorf("network has no layers")
+	}
+	if len(input) != n.Config.Inputs {
+		return fmt.Errorf("invalid input dimension - expected: %d got: %d", n.Config.Inputs, len(input))
+	}
+	if !n.contextMatches(ctx) {
+		return fmt.Errorf("invalid context: nil or mismatched network topology")
+	}
+	return nil
 }
 
 // NewContext creates an isolated execution buffer sized for the network topology.
@@ -171,9 +206,8 @@ func initializeLayersRaw(c *Config, initPoints bool) []*Layer {
 
 // ForwardCtx computes a forward pass using an explicit execution context without mutating node state.
 func (n *Neural) ForwardCtx(input []float64, ctx *Context) error {
-	l := len(input)
-	if l != n.Config.Inputs {
-		return fmt.Errorf("invalid input dimension - expected: %d got: %d", n.Config.Inputs, len(input))
+	if err := n.validateForwardInput(input, ctx); err != nil {
+		return err
 	}
 	l0 := n.Layers[0]
 	l0Sums := ctx.LayerSums[0]
@@ -214,9 +248,8 @@ func (n *Neural) ForwardCtx(input []float64, ctx *Context) error {
 
 // ForwardTCtx computes a forward pass with trapolation using an explicit execution context.
 func (n *Neural) ForwardTCtx(input []float64, trapolation tabulatedfunction.Trapolation, ctx *Context) error {
-	l := len(input)
-	if l != n.Config.Inputs {
-		return fmt.Errorf("invalid input dimension - expected: %d got: %d", n.Config.Inputs, len(input))
+	if err := n.validateForwardInput(input, ctx); err != nil {
+		return err
 	}
 	l0 := n.Layers[0]
 	l0Sums := ctx.LayerSums[0]

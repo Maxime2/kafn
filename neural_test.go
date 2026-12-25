@@ -336,3 +336,46 @@ func Test_Config_Size_DefaultAndSetter(t *testing.T) {
 	nExplicit := NewNeural(cfg)
 	assert.Equal(t, 800, nExplicit.Config.Size)
 }
+
+func Test_Predict_ManualNeuralConcurrent(t *testing.T) {
+	Rand.Seed(0)
+	base := NewNeural(&Config{Inputs: 2, Outputs: 2})
+	// Construct a Neural directly without calling NewNeural / initPool.
+	manual := &Neural{
+		Layers: base.Layers,
+		Config: base.Config,
+	}
+
+	input := []float64{0.3, 0.7}
+	expected := base.Predict(input)
+
+	var wg sync.WaitGroup
+	for g := 0; g < 16; g++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			out := make([]float64, 2)
+			for i := 0; i < 25; i++ {
+				assert.NoError(t, manual.PredictInto(input, out))
+				assert.Equal(t, expected, out)
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+func Test_ForwardCtx_Validation(t *testing.T) {
+	Rand.Seed(0)
+	n1 := NewNeural(&Config{Inputs: 1, Outputs: 1})
+	n2 := NewNeural(&Config{Inputs: 2, Outputs: 2})
+	wrongCtx := n1.NewContext()
+
+	assert.Error(t, n2.ForwardCtx([]float64{0.1, 0.2}, nil))
+	assert.Error(t, n2.ForwardCtx([]float64{0.1, 0.2}, wrongCtx))
+	assert.Error(t, n2.ForwardTCtx([]float64{0.1, 0.2}, tabulatedfunction.TrapolationLinear, nil))
+	assert.Error(t, n2.ForwardTCtx([]float64{0.1, 0.2}, tabulatedfunction.TrapolationLinear, wrongCtx))
+
+	empty := &Neural{Config: &Config{Inputs: 1, Outputs: 1}}
+	assert.Error(t, empty.ForwardCtx([]float64{0.1}, n1.NewContext()))
+	assert.Error(t, empty.ForwardTCtx([]float64{0.1}, tabulatedfunction.TrapolationLinear, n1.NewContext()))
+}

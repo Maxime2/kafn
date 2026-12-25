@@ -505,3 +505,53 @@ func Test_Trainer_OptionsAndEdgeCases(t *testing.T) {
 		trainer.Train(n, ex, ex, 1)
 	})
 }
+
+func Test_Trainer_ReuseDifferentTopologiesParallel(t *testing.T) {
+	Rand.Seed(0)
+	trainer := NewTrainer(4, 0, 4)
+
+	makeExamples := func(count, inputs, outputs int) Examples {
+		ex := make(Examples, count)
+		for i := range ex {
+			in := make([]float64, inputs)
+			out := make([]float64, outputs)
+			for j := range in {
+				in[j] = float64(i+j) / float64(count)
+			}
+			for j := range out {
+				out[j] = float64(j+1) * 0.25
+			}
+			ex[i] = Example{Input: in, Response: out}
+		}
+		return ex
+	}
+
+	// 1. Small network (1 in, 1 out)
+	n1 := NewNeural(&Config{Inputs: 1, Outputs: 1})
+	ex1 := makeExamples(160, 1, 1)
+	assert.NotPanics(t, func() {
+		trainer.Train(n1, ex1, ex1, 2)
+	})
+
+	// 2. More outputs (1 in, 3 out) - previously panicked on stale workerCtx
+	n2 := NewNeural(&Config{Inputs: 1, Outputs: 3})
+	ex2 := makeExamples(160, 1, 3)
+	assert.NotPanics(t, func() {
+		trainer.Train(n2, ex2, ex2, 2)
+	})
+
+	// 3. More inputs with same output count (4 in, 3 out) - previously used stale workerCtx & workerLosses[w].loss[0]
+	n3 := NewNeural(&Config{Inputs: 4, Outputs: 3})
+	ex3 := makeExamples(160, 4, 3)
+	assert.NotPanics(t, func() {
+		trainer.Train(n3, ex3, ex3, 2)
+	})
+
+	// 4. Verify worker contexts match n3 topology
+	for _, ctx := range trainer.workerCtx {
+		assert.True(t, n3.contextMatches(ctx))
+	}
+	for _, wl := range trainer.workerLosses {
+		assert.True(t, lossMatches(wl.loss, n3.Layers))
+	}
+}

@@ -97,35 +97,55 @@ func (t *OnlineTrainer) initTraining(layers []*Layer, lossType LossType) {
 	t.internal = newTraining(layers, lossType)
 }
 
+func lossMatches(loss [][]float64, layers []*Layer) bool {
+	if len(loss) != len(layers) {
+		return false
+	}
+	for i, l := range layers {
+		if len(loss[i]) != len(l.Neurons) {
+			return false
+		}
+	}
+	return true
+}
+
 func (t *OnlineTrainer) getSeqContext(n *Neural) *Context {
-	if t.seqCtx != nil && len(t.seqCtx.LayerSums) == len(n.Layers) {
-		match := true
-		for i, l := range n.Layers {
-			if len(t.seqCtx.LayerSums[i]) != len(l.Neurons) {
-				match = false
-				break
-			}
-		}
-		if match && len(n.Layers) > 1 {
-			l1 := n.Layers[1]
-			l0Len := len(n.Layers[0].Neurons)
-			if len(t.seqCtx.TabulatedIn) != len(l1.Neurons) {
-				match = false
-			} else {
-				for i := range l1.Neurons {
-					if len(t.seqCtx.TabulatedIn[i]) != l0Len {
-						match = false
-						break
-					}
-				}
-			}
-		}
-		if match {
-			return t.seqCtx
-		}
+	if n.contextMatches(t.seqCtx) {
+		return t.seqCtx
 	}
 	t.seqCtx = n.NewContext()
 	return t.seqCtx
+}
+
+func (t *OnlineTrainer) ensureWorkers(n *Neural, P, numOut int) {
+	if len(t.workerCtx) < P {
+		workerCtx := make([]*Context, P)
+		copy(workerCtx, t.workerCtx)
+		t.workerCtx = workerCtx
+
+		workerDeltas := make([][]float64, P)
+		copy(workerDeltas, t.workerDeltas)
+		t.workerDeltas = workerDeltas
+
+		workerLosses := make([]workerLoss, P)
+		copy(workerLosses, t.workerLosses)
+		t.workerLosses = workerLosses
+
+		workerUpdates := make([][]synapsePointUpdate, P)
+		copy(workerUpdates, t.workerUpdates)
+		t.workerUpdates = workerUpdates
+	}
+	for w := 0; w < P; w++ {
+		if !n.contextMatches(t.workerCtx[w]) {
+			t.workerCtx[w] = n.NewContext()
+		}
+		if len(t.workerDeltas[w]) != numOut {
+			t.workerDeltas[w] = make([]float64, numOut)
+		}
+		if !lossMatches(t.workerLosses[w].loss, n.Layers) {
+			t.workerLosses[w] = workerLoss{loss: newE(n.Layers)}
+		}
+	}
 }
 
 // Set new output prefix
@@ -170,22 +190,7 @@ func (t *OnlineTrainer) Train(n *Neural, examples, validation Examples, iteratio
 	var chunks []Examples
 	if P > 1 {
 		chunks = examples.SplitN(P)
-		if len(t.workerCtx) < P {
-			t.workerCtx = make([]*Context, P)
-			t.workerDeltas = make([][]float64, P)
-			t.workerLosses = make([]workerLoss, P)
-			t.workerUpdates = make([][]synapsePointUpdate, P)
-			for w := 0; w < P; w++ {
-				t.workerCtx[w] = n.NewContext()
-				t.workerDeltas[w] = make([]float64, numOut)
-				t.workerLosses[w] = workerLoss{loss: newE(n.Layers)}
-			}
-		} else if len(t.workerDeltas[0]) != numOut {
-			for w := 0; w < P; w++ {
-				t.workerDeltas[w] = make([]float64, numOut)
-				t.workerLosses[w] = workerLoss{loss: newE(n.Layers)}
-			}
-		}
+		t.ensureWorkers(n, P, numOut)
 	}
 
 	for i := uint32(1); i <= iterations; i++ {
