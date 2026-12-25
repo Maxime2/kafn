@@ -270,6 +270,8 @@ func (t *OnlineTrainer) trainEpochParallel(n *Neural, chunks []Examples, isRepor
 
 				if needsUpdate {
 					workerBatch = t.computeSynapseUpdates(n, deltas, ctx, outLayerIdx, workerBatch)
+				} else {
+					workerBatch = appendEpochRefresh(n, ctx, outLayerIdx, workerBatch)
 				}
 			}
 
@@ -316,6 +318,38 @@ func (t *OnlineTrainer) learnCtx(n *Neural, e Example, recordLoss bool, ctx *Con
 	}
 	if needsUpdate {
 		t.updateFromCtx(n, t.deltas, ctx, outLayerIdx)
+	} else {
+		refreshSynapseEpochs(n, ctx, outLayerIdx)
+	}
+}
+
+func appendEpochRefresh(neural *Neural, ctx *Context, outLayerIdx int, buf []synapsePointUpdate) []synapsePointUpdate {
+	l := neural.Layers[outLayerIdx]
+	l0Sums := ctx.LayerSums[0]
+	for i, n := range l.Neurons {
+		if len(n.TabulatedIn) == 0 {
+			continue
+		}
+		tabOut := ctx.TabulatedIn[i]
+		for idx, syn := range n.TabulatedIn {
+			buf = append(buf, synapsePointUpdate{syn: syn, inVal: l0Sums[idx], newOut: tabOut[idx]})
+		}
+	}
+	return buf
+}
+
+func refreshSynapseEpochs(neural *Neural, ctx *Context, outLayerIdx int) {
+	l := neural.Layers[outLayerIdx]
+	l0Sums := ctx.LayerSums[0]
+	epoch := neural.Config.Epoch
+	for i, n := range l.Neurons {
+		if len(n.TabulatedIn) == 0 {
+			continue
+		}
+		tabOut := ctx.TabulatedIn[i]
+		for idx, syn := range n.TabulatedIn {
+			syn.AddPoint(l0Sums[idx], tabOut[idx], epoch)
+		}
 	}
 }
 
@@ -348,51 +382,11 @@ func (t *OnlineTrainer) computeSynapseUpdates(neural *Neural, errors []float64, 
 		bound := math.Copysign(0.5, errors[i]) / float64(numIn) / float64(neural.Config.Epoch+1)
 		remainingError := maxAbs(errors[i], bound)
 
-		if numIn == 1 {
-			_, newOut := calcSynapseUpdate(0, numIn, tabOut[0], 0, false, remainingError)
-			buf = append(buf, synapsePointUpdate{syn: n.TabulatedIn[0], inVal: l0Sums[0], newOut: newOut})
-			continue
-		}
-
-		// First boundary synapse
-		rem, newOut := calcSynapseUpdate(0, numIn, tabOut[0], tabOut[1], true, remainingError)
-		remainingError = rem
-		buf = append(buf, synapsePointUpdate{syn: n.TabulatedIn[0], inVal: l0Sums[0], newOut: newOut})
-
-		// Interior synapses
-		for idx := 1; idx < numIn-1; idx++ {
-			synapse := n.TabulatedIn[idx]
-			inVal := l0Sums[idx]
-			currentOut := tabOut[idx]
-
-			inL := l0Sums[idx-1]
-			inR := l0Sums[idx+1]
-			outL := tabOut[idx-1]
-			outR := tabOut[idx+1]
-
-			distL := math.Abs(inL - inVal)
-			distR := math.Abs(inR - inVal)
-			zeroL := distL < 1e-15
-			zeroR := distR < 1e-15
-
-			var weightedAvg float64
-			if zeroL && zeroR {
-				weightedAvg = (outL + outR) * 0.5
-			} else if zeroL {
-				weightedAvg = outL
-			} else if zeroR {
-				weightedAvg = outR
-			} else {
-				weightedAvg = (outL*distR + outR*distL) / (distL + distR)
-			}
-			rem, newOut := calcSynapseUpdate(idx, numIn, currentOut, weightedAvg, true, remainingError)
+		for idx := 0; idx < numIn; idx++ {
+			rem, newOut := calcSynapseUpdate(idx, numIn, tabOut[idx], remainingError)
 			remainingError = rem
-			buf = append(buf, synapsePointUpdate{syn: synapse, inVal: inVal, newOut: newOut})
+			buf = append(buf, synapsePointUpdate{syn: n.TabulatedIn[idx], inVal: l0Sums[idx], newOut: newOut})
 		}
-
-		// Last boundary synapse
-		_, newOut = calcSynapseUpdate(numIn-1, numIn, tabOut[numIn-1], tabOut[numIn-2], true, remainingError)
-		buf = append(buf, synapsePointUpdate{syn: n.TabulatedIn[numIn-1], inVal: l0Sums[numIn-1], newOut: newOut})
 	}
 	return buf
 }
@@ -411,45 +405,9 @@ func (t *OnlineTrainer) updateFromCtx(neural *Neural, errors []float64, ctx *Con
 		bound := math.Copysign(0.5, errors[i]) / float64(numIn) / float64(neural.Config.Epoch+1)
 		remainingError := maxAbs(errors[i], bound)
 
-		if numIn == 1 {
-			applySynapseUpdateCtx(0, numIn, n.TabulatedIn[0], l0Sums[0], tabOut[0], 0, false, remainingError, neural.Config.Epoch)
-			continue
+		for idx := 0; idx < numIn; idx++ {
+			remainingError = applySynapseUpdateCtx(idx, numIn, n.TabulatedIn[idx], l0Sums[idx], tabOut[idx], remainingError, neural.Config.Epoch)
 		}
-
-		// First boundary synapse
-		remainingError = applySynapseUpdateCtx(0, numIn, n.TabulatedIn[0], l0Sums[0], tabOut[0], tabOut[1], true, remainingError, neural.Config.Epoch)
-
-		// Interior synapses
-		for idx := 1; idx < numIn-1; idx++ {
-			synapse := n.TabulatedIn[idx]
-			inVal := l0Sums[idx]
-			currentOut := tabOut[idx]
-
-			inL := l0Sums[idx-1]
-			inR := l0Sums[idx+1]
-			outL := tabOut[idx-1]
-			outR := tabOut[idx+1]
-
-			distL := math.Abs(inL - inVal)
-			distR := math.Abs(inR - inVal)
-			zeroL := distL < 1e-15
-			zeroR := distR < 1e-15
-
-			var weightedAvg float64
-			if zeroL && zeroR {
-				weightedAvg = (outL + outR) * 0.5
-			} else if zeroL {
-				weightedAvg = outL
-			} else if zeroR {
-				weightedAvg = outR
-			} else {
-				weightedAvg = (outL*distR + outR*distL) / (distL + distR)
-			}
-			remainingError = applySynapseUpdateCtx(idx, numIn, synapse, inVal, currentOut, weightedAvg, true, remainingError, neural.Config.Epoch)
-		}
-
-		// Last boundary synapse
-		applySynapseUpdateCtx(numIn-1, numIn, n.TabulatedIn[numIn-1], l0Sums[numIn-1], tabOut[numIn-1], tabOut[numIn-2], true, remainingError, neural.Config.Epoch)
 	}
 }
 
@@ -460,28 +418,15 @@ func maxAbs(a, b float64) float64 {
 	return b
 }
 
-func calcSynapseUpdate(idx, numIn int, currentOut, weightedAvg float64, hasNeighbours bool, remainingError float64) (float64, float64) {
+func calcSynapseUpdate(idx, numIn int, currentOut, remainingError float64) (float64, float64) {
 	gap := remainingError / float64(numIn-idx)
-	if hasNeighbours {
-		gap = (gap + (weightedAvg - currentOut)) * 0.5
-	}
 	newOut := currentOut + gap
-	if newOut == currentOut && gap != 0 {
-		if gap > 0 {
-			newOut = math.Nextafter(currentOut, math.Inf(1))
-		} else {
-			newOut = math.Nextafter(currentOut, math.Inf(-1))
-		}
-	}
-	if newOut == 0 {
-		newOut = math.SmallestNonzeroFloat64
-	}
 	rem := remainingError - (newOut - currentOut)
 	return rem, newOut
 }
 
-func applySynapseUpdateCtx(idx, numIn int, synapse *SynapseTabulated, inVal, currentOut, weightedAvg float64, hasNeighbours bool, remainingError float64, epoch uint32) float64 {
-	rem, newOut := calcSynapseUpdate(idx, numIn, currentOut, weightedAvg, hasNeighbours, remainingError)
+func applySynapseUpdateCtx(idx, numIn int, synapse *SynapseTabulated, inVal, currentOut, remainingError float64, epoch uint32) float64 {
+	rem, newOut := calcSynapseUpdate(idx, numIn, currentOut, remainingError)
 	synapse.AddPoint(inVal, newOut, epoch)
 	return rem
 }

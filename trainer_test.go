@@ -555,3 +555,17 @@ func Test_Trainer_ReuseDifferentTopologiesParallel(t *testing.T) {
 		assert.True(t, lossMatches(wl.loss, n3.Layers))
 	}
 }
+
+func Test_Trainer_ZeroErrorDoesNotEvictPoints(t *testing.T) {
+	Rand.Seed(0)
+	n := NewNeural(&Config{Inputs: 1, Outputs: 1})
+	target := n.Predict([]float64{0.5})[0]
+	ex := Examples{{Input: []float64{0.5}, Response: []float64{target}}}
+
+	trainer := NewTrainer(4, 0, 1)
+	trainer.Train(n, ex, nil, 5)
+
+	got := n.Predict([]float64{0.5})[0]
+	assert.False(t, math.IsNaN(got), "converged example points must not be evicted by Epoch")
+	assert.InDelta(t, target, got, 1e-12)
+}
