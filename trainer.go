@@ -1,7 +1,6 @@
 package kafn
 
 import (
-	"math"
 	"os"
 	"sync"
 	"time"
@@ -379,8 +378,7 @@ func (t *OnlineTrainer) computeSynapseUpdates(neural *Neural, errors []float64, 
 		}
 
 		tabOut := ctx.TabulatedIn[i]
-		bound := math.Copysign(0.5, errors[i]) / float64(numIn) / float64(neural.Config.Epoch+1)
-		remainingError := maxAbs(errors[i], bound)
+		remainingError := errors[i]
 
 		for idx := 0; idx < numIn; idx++ {
 			rem, newOut := calcSynapseUpdate(idx, numIn, tabOut[idx], remainingError)
@@ -402,20 +400,12 @@ func (t *OnlineTrainer) updateFromCtx(neural *Neural, errors []float64, ctx *Con
 		}
 
 		tabOut := ctx.TabulatedIn[i]
-		bound := math.Copysign(0.5, errors[i]) / float64(numIn) / float64(neural.Config.Epoch+1)
-		remainingError := maxAbs(errors[i], bound)
+		remainingError := errors[i]
 
 		for idx := 0; idx < numIn; idx++ {
 			remainingError = applySynapseUpdateCtx(idx, numIn, n.TabulatedIn[idx], l0Sums[idx], tabOut[idx], remainingError, neural.Config.Epoch)
 		}
 	}
-}
-
-func maxAbs(a, b float64) float64 {
-	if math.Abs(a) >= math.Abs(b) {
-		return a
-	}
-	return b
 }
 
 func calcSynapseUpdate(idx, numIn int, currentOut, remainingError float64) (float64, float64) {
