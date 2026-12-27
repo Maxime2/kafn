@@ -44,6 +44,9 @@ func initSynapseTabulated(syn *SynapseTabulated, c *Config, up *Neuron, tag stri
 	var maxWeight float64
 	if c != nil {
 		direct.SetTrapolation(c.Trapolation)
+		if c.LossPrecision > 0 {
+			direct.SetPrecision(c.LossPrecision)
+		}
 		maxWeight = c.sum_of_weights
 	} else {
 		maxWeight = 1.0
