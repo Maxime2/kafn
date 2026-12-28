@@ -2,6 +2,7 @@ package kafn
 
 import (
 	"fmt"
+	"math"
 
 	tabulatedfunction "github.com/Maxime2/tabulated-function"
 )
@@ -134,6 +135,30 @@ func (s *SynapseTabulated) GetUp() *Neuron {
 
 func (s *SynapseTabulated) AddPoint(x, y float64, it uint32) {
 	s.direct.AddPoint(x, y, it)
+}
+
+func (s *SynapseTabulated) roundX(x float64) float64 {
+	p := s.direct.Precision
+	if p < 0 || p > 308 || math.IsNaN(x) || math.IsInf(x, 0) {
+		return x
+	}
+	if p == 0 {
+		r := math.Round(x)
+		if r == 0 {
+			return 0
+		}
+		return r
+	}
+	scale := math.Pow10(p)
+	scaled := x * scale
+	if math.IsInf(scaled, 0) {
+		return x
+	}
+	r := math.Round(scaled) / scale
+	if r == 0 {
+		return 0
+	}
+	return r
 }
 
 func (s *SynapseTabulated) Trapolate(x float64, trapolation tabulatedfunction.Trapolation) float64 {

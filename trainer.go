@@ -13,9 +13,21 @@ type workerLoss struct {
 }
 
 type synapsePointUpdate struct {
-	syn    *SynapseTabulated
-	inVal  float64
-	newOut float64
+	syn     *SynapseTabulated
+	inVal   float64
+	baseOut float64
+	delta   float64
+}
+
+type synapsePointKey struct {
+	syn *SynapseTabulated
+	x   float64
+}
+
+type synapseDeltaAgg struct {
+	baseOut  float64
+	sumDelta float64
+	count    int
 }
 
 // OnlineTrainer is a basic, online network trainer
@@ -29,6 +41,8 @@ type OnlineTrainer struct {
 	workerDeltas  [][]float64
 	workerLosses  []workerLoss
 	workerUpdates [][]synapsePointUpdate
+	updateAgg     map[synapsePointKey]synapseDeltaAgg
+	updateOrder   []synapsePointKey
 }
 
 // NewTrainer creates a new trainer
@@ -279,12 +293,32 @@ func (t *OnlineTrainer) trainEpochParallel(n *Neural, chunks []Examples, isRepor
 	}
 	wg.Wait()
 
-	epoch := n.Config.Epoch
+	if t.updateAgg == nil {
+		t.updateAgg = make(map[synapsePointKey]synapseDeltaAgg)
+	} else {
+		clear(t.updateAgg)
+	}
+	t.updateOrder = t.updateOrder[:0]
+
 	for w := 0; w < P; w++ {
 		for _, u := range t.workerUpdates[w] {
-			u.syn.AddPoint(u.inVal, u.newOut, epoch)
+			key := synapsePointKey{syn: u.syn, x: u.inVal}
+			agg, ok := t.updateAgg[key]
+			if !ok {
+				agg = synapseDeltaAgg{baseOut: u.baseOut}
+				t.updateOrder = append(t.updateOrder, key)
+			}
+			agg.sumDelta += u.delta
+			agg.count++
+			t.updateAgg[key] = agg
 		}
 		t.workerUpdates[w] = t.workerUpdates[w][:0]
+	}
+
+	epoch := n.Config.Epoch
+	for _, key := range t.updateOrder {
+		agg := t.updateAgg[key]
+		key.syn.AddPoint(key.x, agg.baseOut+agg.sumDelta/float64(agg.count), epoch)
 	}
 
 	if isReporting {
@@ -331,7 +365,12 @@ func appendEpochRefresh(neural *Neural, ctx *Context, outLayerIdx int, buf []syn
 		}
 		tabOut := ctx.TabulatedIn[i]
 		for idx, syn := range n.TabulatedIn {
-			buf = append(buf, synapsePointUpdate{syn: syn, inVal: l0Sums[idx], newOut: tabOut[idx]})
+			buf = append(buf, synapsePointUpdate{
+				syn:     syn,
+				inVal:   syn.roundX(l0Sums[idx]),
+				baseOut: tabOut[idx],
+				delta:   0,
+			})
 		}
 	}
 	return buf
@@ -381,9 +420,16 @@ func (t *OnlineTrainer) computeSynapseUpdates(neural *Neural, errors []float64, 
 		remainingError := errors[i]
 
 		for idx := 0; idx < numIn; idx++ {
-			rem, newOut := calcSynapseUpdate(idx, numIn, tabOut[idx], remainingError)
+			syn := n.TabulatedIn[idx]
+			baseOut := tabOut[idx]
+			rem, newOut := calcSynapseUpdate(idx, numIn, baseOut, remainingError)
 			remainingError = rem
-			buf = append(buf, synapsePointUpdate{syn: n.TabulatedIn[idx], inVal: l0Sums[idx], newOut: newOut})
+			buf = append(buf, synapsePointUpdate{
+				syn:     syn,
+				inVal:   syn.roundX(l0Sums[idx]),
+				baseOut: baseOut,
+				delta:   newOut - baseOut,
+			})
 		}
 	}
 	return buf

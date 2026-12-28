@@ -569,3 +569,31 @@ func Test_Trainer_ZeroErrorDoesNotEvictPoints(t *testing.T) {
 	assert.False(t, math.IsNaN(got), "converged example points must not be evicted by Epoch")
 	assert.InDelta(t, target, got, 1e-12)
 }
+
+func Test_Trainer_ParallelAggregatesDeltas(t *testing.T) {
+	Rand.Seed(0)
+	n := NewNeural(&Config{Inputs: 1, Outputs: 1})
+
+	// Build two conflicting targets at the same input across multiple parallel workers.
+	// Using enough identical examples (160) ensures P > 1 (parallel path).
+	base := n.Predict([]float64{0.5})[0]
+	targetA := base + 1.0
+	targetB := base - 0.4
+	expected := (targetA + targetB) * 0.5
+
+	ex := make(Examples, 160)
+	for i := 0; i < 80; i++ {
+		ex[i] = Example{Input: []float64{0.5}, Response: []float64{targetA}}
+	}
+	for i := 80; i < 160; i++ {
+		ex[i] = Example{Input: []float64{0.5}, Response: []float64{targetB}}
+	}
+
+	trainer := NewTrainer(4, 0, 4)
+	trainer.Train(n, ex, nil, 1)
+
+	got := n.Predict([]float64{0.5})[0]
+	// With last-writer-wins this would equal targetB (base - 0.4).
+	// With summed raw deltas this would explode far away from both targets.
+	assert.InDelta(t, expected, got, 1e-9, "parallel epoch must average deltas instead of last-writer-wins")
+}
