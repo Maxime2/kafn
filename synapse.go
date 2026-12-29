@@ -134,7 +134,19 @@ func (s *SynapseTabulated) GetUp() *Neuron {
 }
 
 func (s *SynapseTabulated) AddPoint(x, y float64, it uint32) {
-	s.direct.AddPoint(x, y, it)
+	if math.IsNaN(x) {
+		return
+	}
+	yOld := s.direct.AddPoint(x, y, it)
+	if !math.IsNaN(y) && !math.IsNaN(yOld) && yOld != y {
+		var avg float64
+		if (yOld < 0) != (y < 0) {
+			avg = (yOld + y) * 0.5
+		} else {
+			avg = yOld + (y-yOld)*0.5
+		}
+		s.direct.AddPoint(x, avg, it)
+	}
 }
 
 func (s *SynapseTabulated) roundX(x float64) float64 {

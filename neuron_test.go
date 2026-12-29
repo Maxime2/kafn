@@ -98,6 +98,36 @@ func Test_SynapseTabulated_NegativeY(t *testing.T) {
 	assert.Equal(t, -1.5, syn.GetOut())
 }
 
+func Test_SynapseTabulated_AddPoint_EdgeCases(t *testing.T) {
+	parentNeuron := NewNeuron()
+	config := &Config{Trapolation: tabulatedfunction.TrapolationLinear, sum_of_weights: 1.0}
+	syn := NewSynapseTabulated(config, parentNeuron, "test-edge")
+	syn.Clear()
+
+	// NaN x should be ignored without inserting a point
+	syn.AddPoint(math.NaN(), 1.0, 0)
+	assert.Equal(t, 0, syn.Len())
+
+	// Large same-sign values should average without overflowing to +Inf or -Inf
+	syn.AddPoint(1.0, math.MaxFloat64, 0)
+	syn.AddPoint(1.0, math.MaxFloat64*0.5, 0)
+	_, y := syn.GetPoint(0)
+	assert.False(t, math.IsInf(y, 0))
+	assert.InEpsilon(t, math.MaxFloat64*0.75, y, 1e-15)
+
+	syn.AddPoint(2.0, -math.MaxFloat64, 0)
+	syn.AddPoint(2.0, -math.MaxFloat64*0.5, 0)
+	_, yNeg := syn.GetPoint(1)
+	assert.False(t, math.IsInf(yNeg, 0))
+	assert.InEpsilon(t, -math.MaxFloat64*0.75, yNeg, 1e-15)
+
+	// Opposite-sign extreme values should not overflow either
+	syn.AddPoint(3.0, -math.MaxFloat64, 0)
+	syn.AddPoint(3.0, math.MaxFloat64, 0)
+	_, yZero := syn.GetPoint(2)
+	assert.Equal(t, 0.0, yZero)
+}
+
 func Test_Neuron_NanTolerance(t *testing.T) {
 	n := NewNeuron()
 	// NaN and Inf should be sanitized after summation with a log warning
