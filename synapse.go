@@ -27,10 +27,78 @@ func (st SynapseType) String() string {
 	}
 }
 
+// OnlineCorrelation tracks exact running Pearson correlation between In and Out
+// using O(1) state (no sample history) via Welford's online algorithm.
+type OnlineCorrelation struct {
+	Count int64
+	MeanX float64
+	MeanY float64
+	M2X   float64
+	M2Y   float64
+	Cov   float64
+	Corr  float64
+}
+
+// Update incorporates a new (x, y) observation and returns the updated correlation
+// in [-1, 1], defaulting to 1.0 until defined (Count >= 2 and non-zero variances).
+// Non-finite samples (NaN/Inf) are ignored.
+func (c *OnlineCorrelation) Update(x, y float64) float64 {
+	if math.IsNaN(x) || math.IsNaN(y) || math.IsInf(x, 0) || math.IsInf(y, 0) {
+		return c.Value()
+	}
+	c.Count++
+	dx := x - c.MeanX
+	c.MeanX += dx / float64(c.Count)
+	dy := y - c.MeanY
+	c.MeanY += dy / float64(c.Count)
+	dx2 := x - c.MeanX
+	dy2 := y - c.MeanY
+	c.M2X += dx * dx2
+	c.M2Y += dy * dy2
+	c.Cov += dx * dy2
+	c.Corr = c.compute()
+	return c.Corr
+}
+
+func (c *OnlineCorrelation) compute() float64 {
+	if c.Count < 2 || c.M2X <= 0 || c.M2Y <= 0 {
+		return 1.0
+	}
+	denom := math.Sqrt(c.M2X * c.M2Y)
+	if denom == 0 || math.IsNaN(denom) || math.IsInf(denom, 0) {
+		return 1.0
+	}
+	r := c.Cov / denom
+	if math.IsNaN(r) {
+		return 1.0
+	}
+	if r > 1.0 {
+		return 1.0
+	}
+	if r < -1.0 {
+		return -1.0
+	}
+	return r
+}
+
+// Value returns the current correlation in [-1, 1], defaulting to 1.0 until defined.
+func (c *OnlineCorrelation) Value() float64 {
+	if c.Count < 2 || c.M2X <= 0 || c.M2Y <= 0 {
+		return 1.0
+	}
+	return c.Corr
+}
+
+// Reset clears the running correlation statistics.
+func (c *OnlineCorrelation) Reset() {
+	*c = OnlineCorrelation{}
+}
+
 type SynapseTabulated struct {
 	direct  *tabulatedfunction.TabulatedFunction
 	Up      *Neuron
 	In, Out float64
+	corr    OnlineCorrelation
 	Tag     string
 }
 
@@ -84,11 +152,20 @@ func (s *SynapseTabulated) WeightsString() string {
 }
 
 func (s *SynapseTabulated) Refire() {
-	s.Out = s.direct.F(s.In)
+	rawOut := s.direct.F(s.In)
+	r := s.corr.Update(s.In, rawOut)
+	s.Out = rawOut * r
 }
 
 func (s *SynapseTabulated) RefireT(trapolation tabulatedfunction.Trapolation) {
-	s.Out = s.direct.Trapolate(s.In, trapolation)
+	rawOut := s.direct.Trapolate(s.In, trapolation)
+	r := s.corr.Update(s.In, rawOut)
+	s.Out = rawOut * r
+}
+
+// Correlation returns the current online Pearson correlation between In and Out.
+func (s *SynapseTabulated) Correlation() float64 {
+	return s.corr.Value()
 }
 
 func (s *SynapseTabulated) Fire(value float64) {
@@ -229,6 +306,7 @@ type SynapseAnalytic struct {
 	Weights []float64
 	Up      *Neuron
 	In, Out float64
+	corr    OnlineCorrelation
 	Tag     string
 }
 
@@ -259,19 +337,22 @@ func (s *SynapseAnalytic) WeightsString() string {
 
 func (s *SynapseAnalytic) Refire() {
 	n := len(s.Weights)
+	var rawOut float64
 	if n == 2 {
-		s.Out = s.Weights[0] + s.Weights[1]*s.In
-		return
+		rawOut = s.Weights[0] + s.Weights[1]*s.In
+	} else if n > 0 {
+		rawOut = s.Weights[n-1]
+		for k := n - 2; k >= 0; k-- {
+			rawOut = rawOut*s.In + s.Weights[k]
+		}
 	}
-	if n == 0 {
-		s.Out = 0
-		return
-	}
-	out := s.Weights[n-1]
-	for k := n - 2; k >= 0; k-- {
-		out = out*s.In + s.Weights[k]
-	}
-	s.Out = out
+	r := s.corr.Update(s.In, rawOut)
+	s.Out = rawOut * r
+}
+
+// Correlation returns the current online Pearson correlation between In and Out.
+func (s *SynapseAnalytic) Correlation() float64 {
+	return s.corr.Value()
 }
 
 func (s *SynapseAnalytic) Fire(value float64) {

@@ -216,15 +216,16 @@ func (n *Neural) ForwardCtx(input []float64, ctx *Context) error {
 		for i, val := range input {
 			s := neuron.AnalyticIn[i]
 			nw := len(s.Weights)
+			var out float64
 			if nw == 2 {
-				sum += s.Weights[0] + s.Weights[1]*val
+				out = s.Weights[0] + s.Weights[1]*val
 			} else if nw > 0 {
-				out := s.Weights[nw-1]
+				out = s.Weights[nw-1]
 				for k := nw - 2; k >= 0; k-- {
 					out = out*val + s.Weights[k]
 				}
-				sum += out
 			}
+			sum += out * s.corr.Value()
 		}
 		l0Sums[neuronIdx] = sum
 	}
@@ -236,7 +237,7 @@ func (n *Neural) ForwardCtx(input []float64, ctx *Context) error {
 			var sum float64
 			tabOut := ctx.TabulatedIn[neuronIdx]
 			for i, s := range neuron.TabulatedIn {
-				out := s.direct.F(l0Sums[i])
+				out := s.direct.F(l0Sums[i]) * s.corr.Value()
 				tabOut[i] = out
 				sum += out
 			}
@@ -258,15 +259,16 @@ func (n *Neural) ForwardTCtx(input []float64, trapolation tabulatedfunction.Trap
 		for i, val := range input {
 			s := neuron.AnalyticIn[i]
 			nw := len(s.Weights)
+			var out float64
 			if nw == 2 {
-				sum += s.Weights[0] + s.Weights[1]*val
+				out = s.Weights[0] + s.Weights[1]*val
 			} else if nw > 0 {
-				out := s.Weights[nw-1]
+				out = s.Weights[nw-1]
 				for k := nw - 2; k >= 0; k-- {
 					out = out*val + s.Weights[k]
 				}
-				sum += out
 			}
+			sum += out * s.corr.Value()
 		}
 		l0Sums[neuronIdx] = sum
 	}
@@ -278,7 +280,7 @@ func (n *Neural) ForwardTCtx(input []float64, trapolation tabulatedfunction.Trap
 			var sum float64
 			tabOut := ctx.TabulatedIn[neuronIdx]
 			for i, s := range neuron.TabulatedIn {
-				out := s.direct.Trapolate(l0Sums[i], trapolation)
+				out := s.direct.Trapolate(l0Sums[i], trapolation) * s.corr.Value()
 				tabOut[i] = out
 				sum += out
 			}
@@ -444,6 +446,7 @@ func (n *Neural) Reset() {
 				syn.Weights[1] = A
 				syn.In = 0
 				syn.Out = 0
+				syn.corr.Reset()
 				c.sum_of_weights += wA
 				c.sum_of_weights += A
 				wA += A + Eps
@@ -461,6 +464,7 @@ func (n *Neural) Reset() {
 				syn.Clear()
 				syn.In = 0
 				syn.Out = 0
+				syn.corr.Reset()
 				for i := 0; i < 100; i++ {
 					x := Rand.Float64() * c.sum_of_weights
 					y := 0.3 + Rand.Float64()*0.4

@@ -136,3 +136,98 @@ func Test_Neuron_NanTolerance(t *testing.T) {
 	n.setSum(math.Inf(1))
 	assert.Equal(t, 0.0, n.Sum)
 }
+
+func Test_OnlineCorrelation(t *testing.T) {
+	var c OnlineCorrelation
+	// Default before 2 observations
+	assert.Equal(t, 1.0, c.Value())
+	assert.Equal(t, 1.0, c.Update(1.0, 2.0))
+
+	// Non-finite samples are ignored
+	assert.Equal(t, 1.0, c.Update(math.NaN(), 3.0))
+	assert.Equal(t, 1.0, c.Update(2.0, math.Inf(1)))
+	assert.Equal(t, int64(1), c.Count)
+
+	// Zero variance defaults to 1.0
+	assert.Equal(t, 1.0, c.Update(1.0, 5.0))
+
+	// Compare exact online Welford correlation against offline Pearson calculation
+	xs := []float64{1, 2, 3, 4, 5, 6}
+	ys := []float64{2.5, 1.0, 4.0, 3.5, 6.0, 5.5}
+	c.Reset()
+	assert.Equal(t, int64(0), c.Count)
+	for i := range xs {
+		c.Update(xs[i], ys[i])
+	}
+
+	var sumX, sumY float64
+	for i := range xs {
+		sumX += xs[i]
+		sumY += ys[i]
+	}
+	meanX := sumX / float64(len(xs))
+	meanY := sumY / float64(len(ys))
+	var cov, varX, varY float64
+	for i := range xs {
+		dx := xs[i] - meanX
+		dy := ys[i] - meanY
+		cov += dx * dy
+		varX += dx * dx
+		varY += dy * dy
+	}
+	want := cov / math.Sqrt(varX*varY)
+	assert.InDelta(t, want, c.Value(), 1e-12)
+}
+
+func Test_Synapse_CorrelationScaling(t *testing.T) {
+	// Analytic synapse with negative slope: y = 10 - 2*x -> r = -1.0 after 2 points
+	sa := NewSynapseAnalytic(NewNeuron(), 1, []float64{10, -2}, "neg-analytic")
+	assert.Equal(t, 1.0, sa.Correlation())
+	sa.Fire(1.0) // raw = 8, count = 1, r = 1.0 -> Out = 8
+	assert.Equal(t, 8.0, sa.GetOut())
+	sa.Fire(2.0) // raw = 6, count = 2, r = -1.0 -> Out = -6
+	assert.InDelta(t, -1.0, sa.Correlation(), 1e-12)
+	assert.InDelta(t, -6.0, sa.GetOut(), 1e-12)
+
+	// Tabulated synapse with negative relationship -> r = -1.0 after 2 points
+	st := NewSynapseTabulated(&Config{Trapolation: tabulatedfunction.TrapolationLinear, sum_of_weights: 1.0}, NewNeuron(), "neg-tab")
+	st.Clear()
+	st.AddPoint(0.2, 5.0, 0)
+	st.AddPoint(0.8, 1.0, 0)
+	st.Fire(0.2) // raw = 5.0, count = 1, r = 1.0 -> Out = 5.0
+	assert.Equal(t, 5.0, st.GetOut())
+	st.FireT(0.8, tabulatedfunction.TrapolationLinear) // raw = 1.0, count = 2, r = -1.0 -> Out = -1.0
+	assert.InDelta(t, -1.0, st.Correlation(), 1e-12)
+	assert.InDelta(t, -1.0, st.GetOut(), 1e-12)
+}
+
+func Test_Neural_ForwardCtx_AppliesCorrelationReadOnly(t *testing.T) {
+	Rand.Seed(0)
+	n := NewNeural(&Config{Inputs: 1, Outputs: 1})
+	// Prime a negative correlation on the first analytic synapse
+	s0 := n.Layers[0].Neurons[0].AnalyticIn[0]
+	s0.corr.Update(1.0, 10.0)
+	s0.corr.Update(2.0, 8.0) // r = -1.0
+	countBefore := s0.corr.Count
+
+	base := NewNeural(&Config{Inputs: 1, Outputs: 1})
+	// Copy weights without correlation onto base for comparison
+	for lIdx, l := range n.Layers {
+		for nIdx, nr := range l.Neurons {
+			for sIdx, s := range nr.AnalyticIn {
+				copy(base.Layers[lIdx].Neurons[nIdx].AnalyticIn[sIdx].Weights, s.Weights)
+			}
+			for sIdx, s := range nr.TabulatedIn {
+				base.Layers[lIdx].Neurons[nIdx].TabulatedIn[sIdx].FromDump(s.Dump())
+			}
+		}
+	}
+
+	outCorr := n.Predict([]float64{0.5})
+	assert.Equal(t, countBefore, s0.corr.Count, "Predict/ForwardCtx must not mutate correlation state")
+	assert.NotEqual(t, base.Predict([]float64{0.5}), outCorr)
+
+	n.Reset()
+	assert.Equal(t, int64(0), s0.corr.Count)
+	assert.Equal(t, 1.0, s0.Correlation())
+}
