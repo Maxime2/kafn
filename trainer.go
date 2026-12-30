@@ -232,7 +232,18 @@ func (t *OnlineTrainer) Train(n *Neural, examples, validation Examples, iteratio
 				}
 			}
 			if t.verbosity > 0 && i%uint32(t.verbosity) == 0 && len(validation) > 0 {
-				n.TotalError = TotalError(t.E[len(n.Layers)-1])
+				totalError := TotalError(t.E[len(n.Layers)-1])
+				if i > 1 && n.TotalError > 0 && totalError > n.TotalError {
+					for _, l := range n.Layers {
+						for _, neuron := range l.Neurons {
+							for _, syn := range neuron.TabulatedIn {
+								syn.direct.MultiplyByScalar(syn.corr.Value())
+								syn.corr.Reset()
+							}
+						}
+					}
+				}
+				n.TotalError = totalError
 				t.printer.PrintProgress(n, validation, time.Since(ts), i)
 			}
 		}

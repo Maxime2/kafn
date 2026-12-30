@@ -153,13 +153,12 @@ func (n *Neural) SaveReadable(path string) error {
 }
 
 type networkSaveData struct {
-	Config        *Config
-	Weights       [][]float64
-	MinSums       []float64
-	MaxSums       []float64
-	TabDumps      []*tabulatedfunction.Dump
-	AnalyticCorrs []OnlineCorrelation
-	TabCorrs      []OnlineCorrelation
+	Config     *Config
+	Weights    [][]float64
+	MinSums    []float64
+	MaxSums    []float64
+	TabDumps   []*tabulatedfunction.Dump
+	TotalError float64
 }
 
 func configsEqual(a, b *Config) bool {
@@ -217,14 +216,14 @@ func (n *Neural) Save(path string) error {
 	enc := gob.NewEncoder(w)
 
 	data := networkSaveData{
-		Config: n.Config,
+		Config:     n.Config,
+		TotalError: n.TotalError,
 	}
 	for _, l := range n.Layers {
 		if l.S != SynapseTypeTabulated {
 			for _, neuron := range l.Neurons {
 				for _, in := range neuron.AnalyticIn {
 					data.Weights = append(data.Weights, in.Weights)
-					data.AnalyticCorrs = append(data.AnalyticCorrs, in.corr)
 				}
 				data.MinSums = append(data.MinSums, neuron.MinSum)
 				data.MaxSums = append(data.MaxSums, neuron.MaxSum)
@@ -234,7 +233,6 @@ func (n *Neural) Save(path string) error {
 			for _, neuron := range l.Neurons {
 				for _, s := range neuron.TabulatedIn {
 					data.TabDumps = append(data.TabDumps, s.Dump())
-					data.TabCorrs = append(data.TabCorrs, s.corr)
 				}
 				data.MinSums = append(data.MinSums, neuron.MinSum)
 				data.MaxSums = append(data.MaxSums, neuron.MaxSum)
@@ -273,12 +271,11 @@ func Load(path string) (*Neural, error) {
 	}
 
 	n := newNeuralRaw(data.Config, false)
+	n.TotalError = data.TotalError
 
 	wIdx := 0
-	acIdx := 0
 	msIdx := 0
 	tdIdx := 0
-	tcIdx := 0
 
 	for _, l := range n.Layers {
 		if l.S != SynapseTypeTabulated {
@@ -287,10 +284,6 @@ func Load(path string) (*Neural, error) {
 					if wIdx < len(data.Weights) {
 						in.SetWeights(data.Weights[wIdx])
 						wIdx++
-					}
-					if acIdx < len(data.AnalyticCorrs) {
-						in.corr = data.AnalyticCorrs[acIdx]
-						acIdx++
 					}
 				}
 				if msIdx < len(data.MinSums) {
@@ -306,10 +299,6 @@ func Load(path string) (*Neural, error) {
 					if tdIdx < len(data.TabDumps) {
 						s.FromDump(data.TabDumps[tdIdx])
 						tdIdx++
-					}
-					if tcIdx < len(data.TabCorrs) {
-						s.corr = data.TabCorrs[tcIdx]
-						tcIdx++
 					}
 				}
 				if msIdx < len(data.MinSums) {
