@@ -1,6 +1,7 @@
 package kafn
 
 import (
+	"math"
 	"os"
 	"sync"
 	"time"
@@ -320,7 +321,7 @@ func (t *OnlineTrainer) trainEpochParallel(n *Neural, chunks []Examples, isRepor
 		agg := t.updateAgg[key]
 		expectedOut := agg.baseOut + agg.sumDelta/float64(agg.count)
 		key.syn.UpdateCorrelation(key.x, expectedOut)
-		key.syn.AddPoint(key.x, expectedOut/key.syn.corr.Scale(), epoch)
+		key.syn.AddPoint(key.x, expectedOut, epoch)
 	}
 
 	if isReporting {
@@ -391,7 +392,7 @@ func refreshSynapseEpochs(neural *Neural, ctx *Context, outLayerIdx int) {
 			inVal := l0Sums[idx]
 			expectedOut := tabOut[idx]
 			syn.UpdateCorrelation(inVal, expectedOut)
-			syn.AddPoint(inVal, expectedOut/syn.corr.Scale(), epoch)
+			syn.AddPoint(inVal, expectedOut, epoch)
 		}
 	}
 }
@@ -427,7 +428,7 @@ func (t *OnlineTrainer) computeSynapseUpdates(neural *Neural, errors []float64, 
 		for idx := 0; idx < numIn; idx++ {
 			syn := n.TabulatedIn[idx]
 			baseOut := tabOut[idx]
-			rem, newOut := calcSynapseUpdate(idx, numIn, baseOut, remainingError)
+			rem, newOut := calcSynapseUpdate(idx, numIn, baseOut, remainingError, syn.Correlation())
 			remainingError = rem
 			buf = append(buf, synapsePointUpdate{
 				syn:     syn,
@@ -459,17 +460,17 @@ func (t *OnlineTrainer) updateFromCtx(neural *Neural, errors []float64, ctx *Con
 	}
 }
 
-func calcSynapseUpdate(idx, numIn int, currentOut, remainingError float64) (float64, float64) {
-	gap := remainingError / float64(numIn-idx)
+func calcSynapseUpdate(idx, numIn int, currentOut, remainingError, corr float64) (float64, float64) {
+	gap := (remainingError / float64(numIn-idx)) * math.Abs(corr)
 	newOut := currentOut + gap
 	rem := remainingError - (newOut - currentOut)
 	return rem, newOut
 }
 
 func applySynapseUpdateCtx(idx, numIn int, synapse *SynapseTabulated, inVal, currentOut, remainingError float64, epoch uint32) float64 {
-	rem, newOut := calcSynapseUpdate(idx, numIn, currentOut, remainingError)
+	rem, newOut := calcSynapseUpdate(idx, numIn, currentOut, remainingError, synapse.Correlation())
 	synapse.UpdateCorrelation(inVal, newOut)
-	synapse.AddPoint(inVal, newOut/synapse.corr.Scale(), epoch)
+	synapse.AddPoint(inVal, newOut, epoch)
 	return rem
 }
 

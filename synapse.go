@@ -163,11 +163,11 @@ func (s *SynapseTabulated) WeightsString() string {
 }
 
 func (s *SynapseTabulated) Refire() {
-	s.Out = s.direct.F(s.In) * s.corr.Scale()
+	s.Out = s.direct.F(s.In)
 }
 
 func (s *SynapseTabulated) RefireT(trapolation tabulatedfunction.Trapolation) {
-	s.Out = s.direct.Trapolate(s.In, trapolation) * s.corr.Scale()
+	s.Out = s.direct.Trapolate(s.In, trapolation)
 }
 
 // UpdateCorrelation updates the running Pearson correlation between In and the
@@ -359,7 +359,7 @@ func (s *SynapseAnalytic) Refire() {
 			rawOut = rawOut*s.In + s.Weights[k]
 		}
 	}
-	s.Out = rawOut * s.corr.Scale()
+	s.Out = rawOut
 }
 
 // UpdateCorrelation updates the running Pearson correlation between In and the

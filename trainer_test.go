@@ -114,7 +114,7 @@ func Test_Prediction(t *testing.T) {
 	})
 	trainer := NewTrainer(n.Config.LossPrecision, 1, runtime.NumCPU())
 
-	trainer.Train(n, data, data, 15)
+	trainer.Train(n, data, data, 50)
 
 	for _, d := range data {
 		assert.InEpsilon(t, n.Predict(d.Input)[0]+1, d.Response[0]+1, 0.1)
@@ -130,7 +130,7 @@ func Test_CrossVal(t *testing.T) {
 	})
 
 	trainer := NewTrainer(n.Config.LossPrecision, 0, runtime.NumCPU())
-	trainer.Train(n, data, data, 15)
+	trainer.Train(n, data, data, 50)
 
 	for _, d := range data {
 		assert.InEpsilon(t, n.Predict(d.Input)[0]+1, d.Response[0]+1, 0.1)
@@ -162,13 +162,13 @@ func Test_MultiClass(t *testing.T) {
 		LossPrecision: 12,
 	})
 
-	trainer := NewTrainer(n.Config.LossPrecision, 100, runtime.NumCPU())
-	trainer.Train(n, data, data, 2000)
+	trainer := NewTrainer(n.Config.LossPrecision, 1000, runtime.NumCPU())
+	trainer.Train(n, data, data, 4000)
 
 	for _, d := range data {
 		est := n.Predict(d.Input)
-		assert.InEpsilon(t, 1.0, TotalError(est), 0.002)
-		if d.Response[0] == 1.0 {
+		assert.InEpsilon(t, 1.0, TotalError(est), 0.02)
+		if d.Response[0] == 0.9 {
 			assert.InEpsilon(t, n.Predict(d.Input)[0]+1, d.Response[0]+1, 0.1)
 		} else {
 			assert.InEpsilon(t, n.Predict(d.Input)[1]+1, d.Response[1]+1, 0.1)

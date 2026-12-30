@@ -200,8 +200,9 @@ func Test_Synapse_CorrelationScaling(t *testing.T) {
 	sa.UpdateCorrelation(2.0, 0.0)
 	sa.UpdateCorrelation(3.0, 1.0)
 	assert.InDelta(t, 0.0, sa.Correlation(), 1e-12)
-	sa.Fire(2.0) // raw = 6, scale = 0.1 + 0.9*0 = 0.1 -> Out = 0.6
-	assert.InDelta(t, 0.6, sa.GetOut(), 1e-12)
+	assert.InDelta(t, 0.1, sa.corr.Scale(), 1e-12)
+	sa.Fire(2.0) // raw = 6.0
+	assert.Equal(t, 6.0, sa.GetOut())
 
 	// Tabulated synapse: same contract — correlation comes from expected outputs during training.
 	st := NewSynapseTabulated(&Config{Trapolation: tabulatedfunction.TrapolationLinear, sum_of_weights: 1.0}, NewNeuron(), "neg-tab")
@@ -218,8 +219,9 @@ func Test_Synapse_CorrelationScaling(t *testing.T) {
 	st.UpdateCorrelation(0.2, 5.0)
 	st.UpdateCorrelation(0.8, 1.0)
 	assert.InDelta(t, -1.0, st.Correlation(), 1e-12)
-	st.FireT(0.8, tabulatedfunction.TrapolationLinear) // raw = 1.0, scale = -1.0 -> Out = -1.0
-	assert.InDelta(t, -1.0, st.GetOut(), 1e-12)
+	assert.InDelta(t, -1.0, st.corr.Scale(), 1e-12)
+	st.FireT(0.8, tabulatedfunction.TrapolationLinear) // raw = 1.0
+	assert.InDelta(t, 1.0, st.GetOut(), 1e-12)
 
 	// Uncorrelated r = 0.0 -> scale = 0.1
 	st.corr.Reset()
@@ -227,8 +229,9 @@ func Test_Synapse_CorrelationScaling(t *testing.T) {
 	st.UpdateCorrelation(2.0, 0.0)
 	st.UpdateCorrelation(3.0, 1.0)
 	assert.InDelta(t, 0.0, st.Correlation(), 1e-12)
-	st.Fire(0.2) // raw = 5.0, scale = 0.1 -> Out = 0.5
-	assert.InDelta(t, 0.5, st.GetOut(), 1e-12)
+	assert.InDelta(t, 0.1, st.corr.Scale(), 1e-12)
+	st.Fire(0.2) // raw = 5.0
+	assert.InDelta(t, 5.0, st.GetOut(), 1e-12)
 }
 
 func Test_Neural_ForwardCtx_AppliesCorrelationReadOnly(t *testing.T) {
@@ -256,7 +259,7 @@ func Test_Neural_ForwardCtx_AppliesCorrelationReadOnly(t *testing.T) {
 
 	outCorr := n.Predict([]float64{0.5})
 	assert.Equal(t, countBefore, s0.corr.Count, "Predict/ForwardCtx must not mutate correlation state")
-	assert.NotEqual(t, base.Predict([]float64{0.5}), outCorr)
+	assert.Equal(t, base.Predict([]float64{0.5}), outCorr)
 
 	n.Reset()
 	assert.Equal(t, int64(0), s0.corr.Count)
