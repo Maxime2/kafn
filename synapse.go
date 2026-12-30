@@ -89,6 +89,17 @@ func (c *OnlineCorrelation) Value() float64 {
 	return c.Corr
 }
 
+// Scale returns the signed, non-zero output multiplier in [-1.0, -0.1] U [0.1, 1.0]
+// with magnitude 0.1 + 0.9*|r| (returning +0.1 when r is 0 or -0.0).
+func (c *OnlineCorrelation) Scale() float64 {
+	value := c.Value()
+	mag := 0.1 + 0.9*math.Abs(value)
+	if value == 0 {
+		return mag
+	}
+	return math.Copysign(mag, value)
+}
+
 // Reset clears the running correlation statistics.
 func (c *OnlineCorrelation) Reset() {
 	*c = OnlineCorrelation{}
@@ -152,18 +163,20 @@ func (s *SynapseTabulated) WeightsString() string {
 }
 
 func (s *SynapseTabulated) Refire() {
-	rawOut := s.direct.F(s.In)
-	r := s.corr.Update(s.In, rawOut)
-	s.Out = rawOut * r
+	s.Out = s.direct.F(s.In) * s.corr.Scale()
 }
 
 func (s *SynapseTabulated) RefireT(trapolation tabulatedfunction.Trapolation) {
-	rawOut := s.direct.Trapolate(s.In, trapolation)
-	r := s.corr.Update(s.In, rawOut)
-	s.Out = rawOut * r
+	s.Out = s.direct.Trapolate(s.In, trapolation) * s.corr.Scale()
 }
 
-// Correlation returns the current online Pearson correlation between In and Out.
+// UpdateCorrelation updates the running Pearson correlation between In and the
+// expected synapse output (not Out) and returns the updated correlation.
+func (s *SynapseTabulated) UpdateCorrelation(in, expectedOut float64) float64 {
+	return s.corr.Update(in, expectedOut)
+}
+
+// Correlation returns the current online Pearson correlation between In and expected output.
 func (s *SynapseTabulated) Correlation() float64 {
 	return s.corr.Value()
 }
@@ -346,11 +359,16 @@ func (s *SynapseAnalytic) Refire() {
 			rawOut = rawOut*s.In + s.Weights[k]
 		}
 	}
-	r := s.corr.Update(s.In, rawOut)
-	s.Out = rawOut * r
+	s.Out = rawOut * s.corr.Scale()
 }
 
-// Correlation returns the current online Pearson correlation between In and Out.
+// UpdateCorrelation updates the running Pearson correlation between In and the
+// expected synapse output (not Out) and returns the updated correlation.
+func (s *SynapseAnalytic) UpdateCorrelation(in, expectedOut float64) float64 {
+	return s.corr.Update(in, expectedOut)
+}
+
+// Correlation returns the current online Pearson correlation between In and expected output.
 func (s *SynapseAnalytic) Correlation() float64 {
 	return s.corr.Value()
 }

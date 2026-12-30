@@ -177,37 +177,68 @@ func Test_OnlineCorrelation(t *testing.T) {
 	}
 	want := cov / math.Sqrt(varX*varY)
 	assert.InDelta(t, want, c.Value(), 1e-12)
+	wantScale := math.Copysign(0.1+0.9*math.Abs(want), want)
+	assert.InDelta(t, wantScale, c.Scale(), 1e-12)
+
+	// Negative zero should return +0.1 rather than -0.1
+	cNegZero := OnlineCorrelation{Count: 2, M2X: 1, M2Y: 1, Corr: math.Copysign(0, -1)}
+	assert.Equal(t, 0.1, cNegZero.Scale())
 }
 
 func Test_Synapse_CorrelationScaling(t *testing.T) {
-	// Analytic synapse with negative slope: y = 10 - 2*x -> r = -1.0 after 2 points
+	// Analytic synapse: Refire/Fire do NOT update correlation; UpdateCorrelation does.
 	sa := NewSynapseAnalytic(NewNeuron(), 1, []float64{10, -2}, "neg-analytic")
 	assert.Equal(t, 1.0, sa.Correlation())
-	sa.Fire(1.0) // raw = 8, count = 1, r = 1.0 -> Out = 8
+	sa.Fire(1.0) // raw = 8, scale = 1.0 -> Out = 8
 	assert.Equal(t, 8.0, sa.GetOut())
-	sa.Fire(2.0) // raw = 6, count = 2, r = -1.0 -> Out = -6
-	assert.InDelta(t, -1.0, sa.Correlation(), 1e-12)
-	assert.InDelta(t, -6.0, sa.GetOut(), 1e-12)
+	sa.Fire(2.0) // raw = 6, corr still unchanged (1.0) -> Out = 6
+	assert.Equal(t, 1.0, sa.Correlation())
+	assert.Equal(t, 6.0, sa.GetOut())
 
-	// Tabulated synapse with negative relationship -> r = -1.0 after 2 points
+	// Update correlation with uncorrelated expected outputs (r = 0) -> scale = 0.1
+	sa.UpdateCorrelation(1.0, 1.0)
+	sa.UpdateCorrelation(2.0, 0.0)
+	sa.UpdateCorrelation(3.0, 1.0)
+	assert.InDelta(t, 0.0, sa.Correlation(), 1e-12)
+	sa.Fire(2.0) // raw = 6, scale = 0.1 + 0.9*0 = 0.1 -> Out = 0.6
+	assert.InDelta(t, 0.6, sa.GetOut(), 1e-12)
+
+	// Tabulated synapse: same contract — correlation comes from expected outputs during training.
 	st := NewSynapseTabulated(&Config{Trapolation: tabulatedfunction.TrapolationLinear, sum_of_weights: 1.0}, NewNeuron(), "neg-tab")
 	st.Clear()
 	st.AddPoint(0.2, 5.0, 0)
 	st.AddPoint(0.8, 1.0, 0)
-	st.Fire(0.2) // raw = 5.0, count = 1, r = 1.0 -> Out = 5.0
+	st.Fire(0.2) // raw = 5.0, scale = 1.0 -> Out = 5.0
 	assert.Equal(t, 5.0, st.GetOut())
-	st.FireT(0.8, tabulatedfunction.TrapolationLinear) // raw = 1.0, count = 2, r = -1.0 -> Out = -1.0
+	st.FireT(0.8, tabulatedfunction.TrapolationLinear) // raw = 1.0, corr unchanged -> Out = 1.0
+	assert.Equal(t, 1.0, st.Correlation())
+	assert.Equal(t, 1.0, st.GetOut())
+
+	// Negative r = -1.0 -> scale = -(0.1 + 0.9*|-1.0|) = -1.0
+	st.UpdateCorrelation(0.2, 5.0)
+	st.UpdateCorrelation(0.8, 1.0)
 	assert.InDelta(t, -1.0, st.Correlation(), 1e-12)
+	st.FireT(0.8, tabulatedfunction.TrapolationLinear) // raw = 1.0, scale = -1.0 -> Out = -1.0
 	assert.InDelta(t, -1.0, st.GetOut(), 1e-12)
+
+	// Uncorrelated r = 0.0 -> scale = 0.1
+	st.corr.Reset()
+	st.UpdateCorrelation(1.0, 1.0)
+	st.UpdateCorrelation(2.0, 0.0)
+	st.UpdateCorrelation(3.0, 1.0)
+	assert.InDelta(t, 0.0, st.Correlation(), 1e-12)
+	st.Fire(0.2) // raw = 5.0, scale = 0.1 -> Out = 0.5
+	assert.InDelta(t, 0.5, st.GetOut(), 1e-12)
 }
 
 func Test_Neural_ForwardCtx_AppliesCorrelationReadOnly(t *testing.T) {
 	Rand.Seed(0)
 	n := NewNeural(&Config{Inputs: 1, Outputs: 1})
-	// Prime a negative correlation on the first analytic synapse
+	// Prime an uncorrelated state (r = 0 -> scale = 0.1) on the first analytic synapse
 	s0 := n.Layers[0].Neurons[0].AnalyticIn[0]
-	s0.corr.Update(1.0, 10.0)
-	s0.corr.Update(2.0, 8.0) // r = -1.0
+	s0.corr.Update(1.0, 1.0)
+	s0.corr.Update(2.0, 0.0)
+	s0.corr.Update(3.0, 1.0) // r = 0.0 -> scale = 0.1
 	countBefore := s0.corr.Count
 
 	base := NewNeural(&Config{Inputs: 1, Outputs: 1})

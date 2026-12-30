@@ -225,7 +225,7 @@ func (n *Neural) ForwardCtx(input []float64, ctx *Context) error {
 					out = out*val + s.Weights[k]
 				}
 			}
-			sum += out * s.corr.Value()
+			sum += out * s.corr.Scale()
 		}
 		l0Sums[neuronIdx] = sum
 	}
@@ -237,7 +237,7 @@ func (n *Neural) ForwardCtx(input []float64, ctx *Context) error {
 			var sum float64
 			tabOut := ctx.TabulatedIn[neuronIdx]
 			for i, s := range neuron.TabulatedIn {
-				out := s.direct.F(l0Sums[i]) * s.corr.Value()
+				out := s.direct.F(l0Sums[i]) * s.corr.Scale()
 				tabOut[i] = out
 				sum += out
 			}
@@ -268,7 +268,7 @@ func (n *Neural) ForwardTCtx(input []float64, trapolation tabulatedfunction.Trap
 					out = out*val + s.Weights[k]
 				}
 			}
-			sum += out * s.corr.Value()
+			sum += out * s.corr.Scale()
 		}
 		l0Sums[neuronIdx] = sum
 	}
@@ -280,7 +280,7 @@ func (n *Neural) ForwardTCtx(input []float64, trapolation tabulatedfunction.Trap
 			var sum float64
 			tabOut := ctx.TabulatedIn[neuronIdx]
 			for i, s := range neuron.TabulatedIn {
-				out := s.direct.Trapolate(l0Sums[i], trapolation) * s.corr.Value()
+				out := s.direct.Trapolate(l0Sums[i], trapolation) * s.corr.Scale()
 				tabOut[i] = out
 				sum += out
 			}
