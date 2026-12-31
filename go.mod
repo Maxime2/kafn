@@ -6,7 +6,6 @@ require (
 	github.com/Maxime2/tabulated-function v0.0.0-20261227000651-2934eae9b8f5
 	github.com/stretchr/testify v1.8.4
 	github.com/theothertomelliott/acyclic v0.0.1
-	golang.org/x/sync v0.20.0
 )
 
 require (
