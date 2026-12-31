@@ -233,7 +233,7 @@ func (t *OnlineTrainer) Train(n *Neural, examples, validation Examples, iteratio
 			}
 			if t.verbosity > 0 && i%uint32(t.verbosity) == 0 && len(validation) > 0 {
 				totalError := TotalError(t.E[len(n.Layers)-1])
-				if i > 1 && n.TotalError > 0 && totalError > n.TotalError {
+				if i > 1 && i < iterations && n.TotalError > 0 && totalError > n.TotalError {
 					for _, l := range n.Layers {
 						for _, neuron := range l.Neurons {
 							for _, syn := range neuron.TabulatedIn {
