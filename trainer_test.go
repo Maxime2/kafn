@@ -30,7 +30,7 @@ func Test_BoundedRegression(t *testing.T) {
 		})
 
 		trainer := NewTrainer(n.Config.LossPrecision, 100, runtime.NumCPU())
-		trainer.Train(n, data, nil, 15)
+		trainer.Train(n, data, nil, 5)
 
 		tests := []float64{0.0, 0.1, 0.25, 0.5, 0.75, 0.9}
 		for _, x := range tests {

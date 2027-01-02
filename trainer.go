@@ -318,9 +318,7 @@ func (t *OnlineTrainer) trainEpochParallel(n *Neural, chunks []Examples, isRepor
 	epoch := n.Config.Epoch
 	for _, key := range t.updateOrder {
 		agg := t.updateAgg[key]
-		expectedOut := agg.baseOut + agg.sumDelta/float64(agg.count)
-		key.syn.UpdateCorrelation(key.x, expectedOut)
-		key.syn.AddPoint(key.x, expectedOut/key.syn.corr.Scale(), epoch)
+		key.syn.AddPoint(key.x, agg.baseOut+agg.sumDelta/float64(agg.count), epoch)
 	}
 
 	if isReporting {
@@ -388,10 +386,7 @@ func refreshSynapseEpochs(neural *Neural, ctx *Context, outLayerIdx int) {
 		}
 		tabOut := ctx.TabulatedIn[i]
 		for idx, syn := range n.TabulatedIn {
-			inVal := l0Sums[idx]
-			expectedOut := tabOut[idx]
-			syn.UpdateCorrelation(inVal, expectedOut)
-			syn.AddPoint(inVal, expectedOut/syn.corr.Scale(), epoch)
+			syn.AddPoint(l0Sums[idx], tabOut[idx], epoch)
 		}
 	}
 }
@@ -468,8 +463,7 @@ func calcSynapseUpdate(idx, numIn int, currentOut, remainingError float64) (floa
 
 func applySynapseUpdateCtx(idx, numIn int, synapse *SynapseTabulated, inVal, currentOut, remainingError float64, epoch uint32) float64 {
 	rem, newOut := calcSynapseUpdate(idx, numIn, currentOut, remainingError)
-	synapse.UpdateCorrelation(inVal, newOut)
-	synapse.AddPoint(inVal, newOut/synapse.corr.Scale(), epoch)
+	synapse.AddPoint(inVal, newOut, epoch)
 	return rem
 }
 
